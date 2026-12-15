@@ -171,7 +171,7 @@ namespace HeroTweaker.Installer
             if (_existing == null)
             {
                 WelcomeTitle.Text = "HeroTweaker";
-                WelcomeSubtitle.Text = "Фирменная установка системной утилиты HeroTweaker с ярлыками и удалением через Windows.";
+                WelcomeSubtitle.Text = "Установка системной утилиты HeroTweaker с ярлыками и удалением через Windows.";
                 ExistingNoticeBorder.Visibility = Visibility.Collapsed;
                 WelcomeUninstallButton.Visibility = Visibility.Collapsed;
                 WelcomePrimaryButton.Content = "Установить";
@@ -219,13 +219,13 @@ namespace HeroTweaker.Installer
             string webViewVersion = WebView2Integration.GetInstalledVersion();
             if (!string.IsNullOrWhiteSpace(webViewVersion))
             {
-                WebViewStatusDot.Background = BrushFromHex("#76D7B0");
+                WebViewStatusDot.Background = BrushFromHex("#6FBF8F");
                 WebViewStatusText.Text = "WebView2 Runtime найден: " + webViewVersion;
                 InstallWebViewCheckBox.Visibility = Visibility.Collapsed;
             }
             else
             {
-                WebViewStatusDot.Background = BrushFromHex("#E2B56B");
+                WebViewStatusDot.Background = BrushFromHex("#E6BE75");
                 WebViewStatusText.Text = "WebView2 Runtime не найден — без него интерфейс HeroTweaker не запустится.";
                 InstallWebViewCheckBox.Visibility = Visibility.Visible;
                 InstallWebViewCheckBox.IsChecked = _arguments.InstallWebView2 ?? true;
@@ -246,21 +246,21 @@ namespace HeroTweaker.Installer
             Border[] badges = { Step1Badge, Step2Badge, Step3Badge, Step4Badge };
             TextBlock[] numbers = { Step1Number, Step2Number, Step3Number, Step4Number };
             TextBlock[] labels = { Step1Label, Step2Label, Step3Label, Step4Label };
-            Brush accentBlue = BrushFromHex("#5B8CFF");
+            Brush accentBlue = BrushFromHex("#38BDF8");
             Brush accentMint = BrushFromHex("#36D6C4");
-            Brush idleContainerBackground = BrushFromHex("#0F1622");
-            Brush idleContainerBorder = BrushFromHex("#1E2B3D");
-            Brush activeContainerBackground = BrushFromHex("#14243D");
-            Brush doneContainerBackground = BrushFromHex("#102026");
+            Brush idleContainerBackground = BrushFromHex("#101724");
+            Brush idleContainerBorder = BrushFromHex("#243246");
+            Brush activeContainerBackground = BrushFromHex("#16314C");
+            Brush doneContainerBackground = BrushFromHex("#10262A");
             Brush doneContainerBorder = BrushFromHex("#2E6B66");
             Brush idleBadgeBackground = BrushFromHex("#1A2639");
-            Brush idleBadgeBorder = BrushFromHex("#2A3A53");
-            Brush idleNumber = BrushFromHex("#8B9BB4");
-            Brush idleLabel = BrushFromHex("#7F90A8");
+            Brush idleBadgeBorder = BrushFromHex("#31445E");
+            Brush idleNumber = BrushFromHex("#93A4BA");
+            Brush idleLabel = BrushFromHex("#8A9AB2");
             Brush doneBadgeBackground = BrushFromHex("#15333A");
             Brush doneLabel = BrushFromHex("#C7DAE8");
-            Brush activeForeground = BrushFromHex("#071018");
-            Brush activeLabel = BrushFromHex("#F4F7FC");
+            Brush activeForeground = BrushFromHex("#061018");
+            Brush activeLabel = BrushFromHex("#F2F6FA");
 
             for (int i = 0; i < badges.Length; i++)
             {
@@ -430,7 +430,7 @@ namespace HeroTweaker.Installer
             };
 
             _isBusy = true;
-            ProgressKicker.Text = "ВЫПОЛНЕНИЕ";
+            ProgressKicker.Text = "Выполнение";
             ProgressTitle.Text = _isUpdate ? "Обновление HeroTweaker" : "Установка HeroTweaker";
             ProgressSubtitle.Text = _isUpdate
                 ? "Замена файлов и обновление регистрации программы в системе."
@@ -487,7 +487,7 @@ namespace HeroTweaker.Installer
             bool deleteUserData = DeleteUserDataCheckBox.IsChecked == true;
             _logOperation = "uninstall";
             _isBusy = true;
-            ProgressKicker.Text = "УДАЛЕНИЕ";
+            ProgressKicker.Text = "Удаление";
             ProgressTitle.Text = "Удаление HeroTweaker";
             ProgressSubtitle.Text = deleteUserData
                 ? "Удаление программы, ярлыков и пользовательских данных."
@@ -730,6 +730,21 @@ namespace HeroTweaker.Installer
         {
             if (_isBusy) return;
             Close();
+        }
+
+        private void RootSurface_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (PointerGlow == null) return;
+            try
+            {
+                Point point = e.GetPosition(RootSurface);
+                if (PointerGlow.RenderTransform is TranslateTransform transform)
+                {
+                    transform.X = point.X - PointerGlow.Width / 2;
+                    transform.Y = point.Y - PointerGlow.Height / 2;
+                }
+            }
+            catch { }
         }
 
         private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

@@ -8,56 +8,72 @@
         AllowsTransparency="True" Background="Transparent"
         Icon="pack://application:,,,/Assets/Hero.ico"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
-        FontFamily="Segoe UI Variable Text, Segoe UI, Arial" FontSize="14.5"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Arial" FontSize="14"
         TextOptions.TextFormattingMode="Display"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
-        <SolidColorBrush x:Key="BgBrush" Color="#080B12" />
-        <SolidColorBrush x:Key="SurfaceBrush" Color="#111927" />
-        <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#162031" />
-        <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#1D2A3E" />
-        <SolidColorBrush x:Key="BorderBrush" Color="#263449" />
-        <SolidColorBrush x:Key="BorderStrongBrush" Color="#344663" />
-        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F4F7FC" />
-        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#BECBE0" />
-        <SolidColorBrush x:Key="TextMutedBrush" Color="#91A2BD" />
-        <SolidColorBrush x:Key="AccentBlueBrush" Color="#5B8CFF" />
+        <SolidColorBrush x:Key="BgBrush" Color="#0A0F16" />
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#121A28" />
+        <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#182436" />
+        <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#213248" />
+        <SolidColorBrush x:Key="BorderBrush" Color="#3338BDF8" />
+        <SolidColorBrush x:Key="BorderStrongBrush" Color="#6638BDF8" />
+        <SolidColorBrush x:Key="HairlineBrush" Color="#1AFFFFFF" />
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F2F6FA" />
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B7C5D7" />
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#8494AC" />
+        <SolidColorBrush x:Key="AccentBlueBrush" Color="#38BDF8" />
+        <SolidColorBrush x:Key="AccentBlue2Brush" Color="#75BFFF" />
         <SolidColorBrush x:Key="AccentMintBrush" Color="#36D6C4" />
-        <SolidColorBrush x:Key="AccentSoftBrush" Color="#14243D" />
-        <SolidColorBrush x:Key="DangerBrush" Color="#FF7A8A" />
-        <SolidColorBrush x:Key="WarningBrush" Color="#F5B759" />
-        <SolidColorBrush x:Key="SuccessBrush" Color="#4FE0B5" />
+        <SolidColorBrush x:Key="AccentVioletBrush" Color="#B49CFF" />
+        <SolidColorBrush x:Key="AccentAmberBrush" Color="#E6BE75" />
+        <SolidColorBrush x:Key="AccentSoftBrush" Color="#17324D" />
+        <SolidColorBrush x:Key="DangerBrush" Color="#F08A9A" />
+        <SolidColorBrush x:Key="WarningBrush" Color="#E6BE75" />
+        <SolidColorBrush x:Key="SuccessBrush" Color="#6FBF8F" />
 
         <LinearGradientBrush x:Key="AccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#5B8CFF" Offset="0" />
+            <GradientStop Color="#38BDF8" Offset="0" />
             <GradientStop Color="#36D6C4" Offset="1" />
         </LinearGradientBrush>
 
         <LinearGradientBrush x:Key="CardGradientBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#162235" Offset="0" />
-            <GradientStop Color="#0F1725" Offset="1" />
+            <GradientStop Color="#E0162336" Offset="0" />
+            <GradientStop Color="#D90E1622" Offset="1" />
         </LinearGradientBrush>
 
         <LinearGradientBrush x:Key="WindowGradientBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#0F1828" Offset="0" />
-            <GradientStop Color="#080B12" Offset="0.55" />
-            <GradientStop Color="#0B1320" Offset="1" />
+            <GradientStop Color="#0B111C" Offset="0" />
+            <GradientStop Color="#090D14" Offset="0.55" />
+            <GradientStop Color="#0C1320" Offset="1" />
         </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="MintCardBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#D9122830" Offset="0" />
+            <GradientStop Color="#D90C1820" Offset="1" />
+        </LinearGradientBrush>
+
+        <Style x:Key="GlassPanel" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource CardGradientBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+        </Style>
 
         <Style x:Key="PrimaryButton" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource AccentGradientBrush}" />
-            <Setter Property="Foreground" Value="#071018" />
-            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="#061018" />
+            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="FontSize" Value="13.5" />
-            <Setter Property="Height" Value="44" />
-            <Setter Property="MinWidth" Value="128" />
-            <Setter Property="Padding" Value="22,0" />
+            <Setter Property="Height" Value="42" />
+            <Setter Property="MinWidth" Value="124" />
+            <Setter Property="Padding" Value="20,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="12"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
                                 Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -79,31 +95,31 @@
         </Style>
 
         <Style x:Key="SecondaryButton" TargetType="Button">
-            <Setter Property="Background" Value="#162031" />
-            <Setter Property="Foreground" Value="#E8EEF9" />
+            <Setter Property="Background" Value="#182436" />
+            <Setter Property="Foreground" Value="#E8F1FF" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Height" Value="44" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Height" Value="42" />
             <Setter Property="MinWidth" Value="108" />
-            <Setter Property="Padding" Value="20,0" />
+            <Setter Property="Padding" Value="18,0" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="BorderBrush" Value="#2B3B55" />
+            <Setter Property="BorderBrush" Value="#3A4D6A" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="12"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
                                 Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceHoverBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#3A4C69" />
+                                <Setter TargetName="Bd" Property="Background" Value="#213248" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#5538BDF8" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.8" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
@@ -116,8 +132,8 @@
 
         <Style x:Key="GhostButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#9CAAC0" />
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="#9EACC2" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Height" Value="38" />
             <Setter Property="Padding" Value="12,0" />
             <Setter Property="Cursor" Value="Hand" />
@@ -125,13 +141,13 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#162031" />
+                                <Setter TargetName="Bd" Property="Background" Value="#1B2B42" />
                                 <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
@@ -145,23 +161,23 @@
 
         <Style x:Key="GhostDangerButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#E58C9A" />
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="#E795A3" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Height" Value="38" />
-            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Padding" Value="10,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2A1622" />
-                                <Setter Property="Foreground" Value="#FFC1C9" />
+                                <Setter TargetName="Bd" Property="Background" Value="#2B1723" />
+                                <Setter Property="Foreground" Value="#FFC4CD" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
@@ -176,17 +192,17 @@
             <Setter Property="Background" Value="#3A1E2A" />
             <Setter Property="Foreground" Value="#FFD1D7" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Height" Value="44" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Height" Value="42" />
             <Setter Property="MinWidth" Value="124" />
-            <Setter Property="Padding" Value="20,0" />
+            <Setter Property="Padding" Value="18,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="BorderBrush" Value="#7A3A4D" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="12"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
                                 Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -209,22 +225,22 @@
         </Style>
 
         <Style x:Key="WindowButton" TargetType="Button">
-            <Setter Property="Width" Value="34" />
-            <Setter Property="Height" Value="32" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="30" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#8A9AB2" />
+            <Setter Property="Foreground" Value="#8A9BB4" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1A2638" />
+                                <Setter TargetName="Bd" Property="Background" Value="#1D2D44" />
                                 <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -234,18 +250,18 @@
         </Style>
 
         <Style x:Key="HeroCheckBox" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#D9E3F2" />
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="#D9E4F2" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
-                            <Border x:Name="Box" Width="20" Height="20" CornerRadius="6" Background="#0B121D"
-                                    BorderBrush="#334762" BorderThickness="1" VerticalAlignment="Center">
-                                <Path x:Name="Check" Data="M2,8 L6,12 L14,3" Stroke="#071018" StrokeThickness="2.2"
+                            <Border x:Name="Box" Width="18" Height="18" CornerRadius="5" Background="#0B131F"
+                                    BorderBrush="#3A4D6A" BorderThickness="1" VerticalAlignment="Center">
+                                <Path x:Name="Check" Data="M2,8 L6,12 L14,3" Stroke="#061018" StrokeThickness="2.2"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                      Width="11" Height="9" Stretch="Uniform" Visibility="Collapsed"
+                                      Width="10" Height="8" Stretch="Uniform" Visibility="Collapsed"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" />
@@ -269,20 +285,20 @@
         </Style>
 
         <Style x:Key="HeroTextBox" TargetType="TextBox">
-            <Setter Property="Height" Value="44" />
-            <Setter Property="Background" Value="#0B121D" />
+            <Setter Property="Height" Value="42" />
+            <Setter Property="Background" Value="#0B131F" />
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="#2A3A53" />
+            <Setter Property="BorderBrush" Value="#30425B" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Padding" Value="12,0" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="CaretBrush" Value="{StaticResource AccentBlueBrush}" />
             <Setter Property="SelectionBrush" Value="{StaticResource AccentBlueBrush}" />
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="11"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
                                           VerticalAlignment="Center" HorizontalScrollBarVisibility="Hidden"
@@ -302,7 +318,7 @@
         </Style>
 
         <Style x:Key="HeroProgressBar" TargetType="ProgressBar">
-            <Setter Property="Height" Value="10" />
+            <Setter Property="Height" Value="8" />
             <Setter Property="Background" Value="#182335" />
             <Setter Property="Foreground" Value="{StaticResource AccentGradientBrush}" />
             <Setter Property="BorderThickness" Value="0" />
@@ -310,8 +326,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ProgressBar">
                         <Grid>
-                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="5" />
-                            <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="5"
+                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="4" />
+                            <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="4"
                                     HorizontalAlignment="Left" />
                         </Grid>
                     </ControlTemplate>
@@ -320,12 +336,12 @@
         </Style>
 
         <Style x:Key="LogTextBox" TargetType="TextBox">
-            <Setter Property="Background" Value="#070B12" />
-            <Setter Property="Foreground" Value="#93A6BF" />
+            <Setter Property="Background" Value="#B3070C14" />
+            <Setter Property="Foreground" Value="#9EB2CC" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="14,12" />
+            <Setter Property="Padding" Value="14,10" />
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Courier New" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="IsReadOnly" Value="True" />
             <Setter Property="TextWrapping" Value="NoWrap" />
             <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
@@ -336,529 +352,614 @@
         </Style>
     </Window.Resources>
 
+    <Window.Triggers>
+        <EventTrigger RoutedEvent="Loaded">
+            <BeginStoryboard>
+                <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="BlobOne" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-16" To="64" Duration="0:0:18" AutoReverse="True" RepeatBehavior="Forever">
+                        <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BlobOne" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="-10" To="46" Duration="0:0:21" AutoReverse="True" RepeatBehavior="Forever">
+                        <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BlobTwo" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="20" To="-56" Duration="0:0:22" AutoReverse="True" RepeatBehavior="Forever">
+                        <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BlobTwo" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="12" To="-44" Duration="0:0:19" AutoReverse="True" RepeatBehavior="Forever">
+                        <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BlobThree" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-12" To="42" Duration="0:0:17" AutoReverse="True" RepeatBehavior="Forever">
+                        <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BlobThree" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="10" To="-34" Duration="0:0:24" AutoReverse="True" RepeatBehavior="Forever">
+                        <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                </Storyboard>
+            </BeginStoryboard>
+        </EventTrigger>
+    </Window.Triggers>
+
     <Grid Margin="14">
-        <Border CornerRadius="22" BorderBrush="#2A3B55" BorderThickness="1" Background="{StaticResource WindowGradientBrush}">
+        <Border CornerRadius="22" BorderBrush="#4038BDF8" BorderThickness="1" Background="{StaticResource WindowGradientBrush}">
             <Border.Effect>
                 <DropShadowEffect Color="Black" BlurRadius="36" ShadowDepth="12" Opacity="0.55" />
             </Border.Effect>
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="64" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
+            <Grid x:Name="RootSurface" MouseMove="RootSurface_MouseMove" ClipToBounds="True">
+                <Grid.Clip>
+                    <RectangleGeometry Rect="0,0,930,660" RadiusX="21" RadiusY="21" />
+                </Grid.Clip>
 
-                <!-- Top bar -->
-                <Grid x:Name="TitleBarGrid" Grid.Row="0" Background="Transparent" Margin="26,16,20,0"
-                      MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="42" Height="42" CornerRadius="13" Background="{StaticResource AccentGradientBrush}">
-                            <TextBlock Text="H" FontSize="25" FontWeight="Bold" Foreground="#071018"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="HeroTweaker" FontSize="20" FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextPrimaryBrush}" />
-                                <Border Background="#122440" BorderBrush="#2C4F86" BorderThickness="1"
-                                        CornerRadius="6" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock Text="SETUP" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                               FontWeight="SemiBold" Foreground="#7FAAFF" />
-                                </Border>
-                            </StackPanel>
-                            <TextBlock Text="SYSTEM WORKBENCH INSTALLER" FontFamily="Cascadia Mono, Consolas"
-                                       FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" />
-                        </StackPanel>
-                    </StackPanel>
+                <Canvas x:Name="AmbientLayer" ClipToBounds="True" IsHitTestVisible="False">
+                    <Ellipse x:Name="BlobOne" Width="540" Height="540" Canvas.Left="-170" Canvas.Top="-190" Opacity="0.62" IsHitTestVisible="False">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush>
+                                <GradientStop Color="#8838BDF8" Offset="0" />
+                                <GradientStop Color="#332563EB" Offset="0.48" />
+                                <GradientStop Color="#002563EB" Offset="1" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                        <Ellipse.Effect>
+                            <BlurEffect Radius="62" />
+                        </Ellipse.Effect>
+                        <Ellipse.RenderTransform>
+                            <TranslateTransform />
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
+                    <Ellipse x:Name="BlobTwo" Width="470" Height="470" Canvas.Left="640" Canvas.Top="350" Opacity="0.48" IsHitTestVisible="False">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush>
+                                <GradientStop Color="#80B49CFF" Offset="0" />
+                                <GradientStop Color="#2AE879F9" Offset="0.5" />
+                                <GradientStop Color="#00E879F9" Offset="1" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                        <Ellipse.Effect>
+                            <BlurEffect Radius="58" />
+                        </Ellipse.Effect>
+                        <Ellipse.RenderTransform>
+                            <TranslateTransform />
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
+                    <Ellipse x:Name="BlobThree" Width="380" Height="380" Canvas.Left="80" Canvas.Top="410" Opacity="0.34" IsHitTestVisible="False">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush>
+                                <GradientStop Color="#8036D6C4" Offset="0" />
+                                <GradientStop Color="#2636D6C4" Offset="0.5" />
+                                <GradientStop Color="#0036D6C4" Offset="1" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                        <Ellipse.Effect>
+                            <BlurEffect Radius="56" />
+                        </Ellipse.Effect>
+                        <Ellipse.RenderTransform>
+                            <TranslateTransform />
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
+                    <Ellipse x:Name="PointerGlow" Width="380" Height="380" Canvas.Left="0" Canvas.Top="0" Opacity="0.55" IsHitTestVisible="False">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush>
+                                <GradientStop Color="#5038BDF8" Offset="0" />
+                                <GradientStop Color="#1838BDF8" Offset="0.48" />
+                                <GradientStop Color="#0038BDF8" Offset="1" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                        <Ellipse.Effect>
+                            <BlurEffect Radius="46" />
+                        </Ellipse.Effect>
+                        <Ellipse.RenderTransform>
+                            <TranslateTransform X="500" Y="70" />
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
+                </Canvas>
 
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <TextBlock x:Name="HeaderVersionText" Text="v0.9.5  ·  Windows x64"
-                                   FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                   Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"
-                                   Margin="0,0,16,0" />
-                        <Button x:Name="MinimizeButton" Style="{StaticResource WindowButton}" Content="–" Click="Minimize_Click" />
-                        <Button x:Name="CloseWindowButton" Style="{StaticResource WindowButton}" Content="✕" Click="Close_Click" Margin="4,0,0,0" />
-                    </StackPanel>
-                </Grid>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="64" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                <!-- Stepper -->
-                <Grid Grid.Row="1" Margin="28,6,28,0">
-                    <StackPanel x:Name="InstallStepsPanel" Orientation="Horizontal" HorizontalAlignment="Center">
-                        <Border x:Name="Step1Container" Background="#0F1622" BorderBrush="#1E2B3D" BorderThickness="1"
-                                CornerRadius="12" Padding="11,7">
-                            <StackPanel Orientation="Horizontal">
-                                <Border x:Name="Step1Badge" Width="24" Height="24" CornerRadius="12" Background="#1A2639"
-                                        BorderBrush="#2A3A53" BorderThickness="1">
-                                    <TextBlock x:Name="Step1Number" Text="01" FontFamily="Cascadia Mono, Consolas"
-                                               FontSize="12" FontWeight="SemiBold" Foreground="#8B9BB4"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock x:Name="Step1Label" Text="Приветствие" FontSize="13.5"
-                                           Foreground="#7F90A8" Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                        <Border Width="22" Height="1" Background="#263449" VerticalAlignment="Center" Margin="7,0" />
-                        <Border x:Name="Step2Container" Background="#0F1622" BorderBrush="#1E2B3D" BorderThickness="1"
-                                CornerRadius="12" Padding="11,7">
-                            <StackPanel Orientation="Horizontal">
-                                <Border x:Name="Step2Badge" Width="24" Height="24" CornerRadius="12" Background="#1A2639"
-                                        BorderBrush="#2A3A53" BorderThickness="1">
-                                    <TextBlock x:Name="Step2Number" Text="02" FontFamily="Cascadia Mono, Consolas"
-                                               FontSize="12" FontWeight="SemiBold" Foreground="#8B9BB4"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock x:Name="Step2Label" Text="Параметры" FontSize="13.5"
-                                           Foreground="#7F90A8" Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                        <Border Width="22" Height="1" Background="#263449" VerticalAlignment="Center" Margin="7,0" />
-                        <Border x:Name="Step3Container" Background="#0F1622" BorderBrush="#1E2B3D" BorderThickness="1"
-                                CornerRadius="12" Padding="11,7">
-                            <StackPanel Orientation="Horizontal">
-                                <Border x:Name="Step3Badge" Width="24" Height="24" CornerRadius="12" Background="#1A2639"
-                                        BorderBrush="#2A3A53" BorderThickness="1">
-                                    <TextBlock x:Name="Step3Number" Text="03" FontFamily="Cascadia Mono, Consolas"
-                                               FontSize="12" FontWeight="SemiBold" Foreground="#8B9BB4"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock x:Name="Step3Label" Text="Установка" FontSize="13.5"
-                                           Foreground="#7F90A8" Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                        <Border Width="22" Height="1" Background="#263449" VerticalAlignment="Center" Margin="7,0" />
-                        <Border x:Name="Step4Container" Background="#0F1622" BorderBrush="#1E2B3D" BorderThickness="1"
-                                CornerRadius="12" Padding="11,7">
-                            <StackPanel Orientation="Horizontal">
-                                <Border x:Name="Step4Badge" Width="24" Height="24" CornerRadius="12" Background="#1A2639"
-                                        BorderBrush="#2A3A53" BorderThickness="1">
-                                    <TextBlock x:Name="Step4Number" Text="04" FontFamily="Cascadia Mono, Consolas"
-                                               FontSize="12" FontWeight="SemiBold" Foreground="#8B9BB4"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock x:Name="Step4Label" Text="Готово" FontSize="13.5"
-                                           Foreground="#7F90A8" Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-
-                    <StackPanel x:Name="UninstallStepsPanel" Orientation="Horizontal" HorizontalAlignment="Center"
-                                Visibility="Collapsed">
-                        <Border x:Name="UninstallStepContainer" Background="#2A1622" BorderBrush="#7A3A4D" BorderThickness="1"
-                                CornerRadius="12" Padding="12,7">
-                            <StackPanel Orientation="Horizontal">
-                                <Border x:Name="UninstallStepBadge" Width="24" Height="24" CornerRadius="12"
-                                        Background="#3A1E2A" BorderBrush="#FF7A8A" BorderThickness="1">
-                                    <TextBlock x:Name="UninstallStepNumber" Text="!" FontFamily="Cascadia Mono, Consolas"
-                                               FontSize="13.5" FontWeight="SemiBold" Foreground="#FFB3BD"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock x:Name="UninstallStepLabel" Text="Удаление HeroTweaker" FontSize="13.5"
-                                           Foreground="#FFD1D7" Margin="9,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </Grid>
-
-                <!-- Pages -->
-                <Grid Grid.Row="2" Margin="30,16,30,24">
-
-                    <!-- Welcome -->
-                    <Grid x:Name="WelcomePage" Visibility="Collapsed">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.08*" />
-                            <ColumnDefinition Width="0.92*" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,26,0">
-                            <Border Background="#13243D" BorderBrush="#2C4F86" BorderThickness="1" CornerRadius="8"
-                                    Padding="10,4" HorizontalAlignment="Left">
-                                <TextBlock Text="УСТАНОВКА НА WINDOWS x64" FontFamily="Cascadia Mono, Consolas"
-                                           FontSize="12" FontWeight="SemiBold" Foreground="#8CB1FF" />
+                    <!-- Title bar -->
+                    <Grid x:Name="TitleBarGrid" Grid.Row="0" Background="Transparent" Margin="24,14,18,0"
+                          MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="40" Height="40" CornerRadius="12" Background="#2638BDF8"
+                                    BorderBrush="#8038BDF8" BorderThickness="1">
+                                <TextBlock Text="H" FontSize="22" FontWeight="SemiBold" Foreground="#E8F7FF"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock x:Name="WelcomeTitle" Text="HeroTweaker" FontSize="40" FontWeight="Bold"
-                                       FontFamily="Segoe UI Variable Display, Segoe UI, Arial"
-                                       Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"
-                                       LineHeight="44" Margin="0,18,0,0" />
-                            <TextBlock x:Name="WelcomeSubtitle" Text="Фирменная установка системной утилиты HeroTweaker."
-                                       FontSize="15.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
-                                       LineHeight="25" Margin="0,14,0,0" />
-
-                            <Border x:Name="ExistingNoticeBorder" Visibility="Collapsed" Background="#12253A"
-                                    BorderBrush="#315C91" BorderThickness="1" CornerRadius="13" Padding="15,12" Margin="0,20,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="НАЙДЕНА УСТАНОВКА" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                               FontWeight="SemiBold" Foreground="#8CB1FF" />
-                                    <TextBlock x:Name="ExistingNoticeText" FontSize="14" Foreground="#D2DFF1"
-                                               TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0" />
+                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="HeroTweaker" FontSize="19" FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextPrimaryBrush}" />
+                                    <Border Background="#1A2B45" BorderBrush="#3A608C" BorderThickness="1"
+                                            CornerRadius="6" Padding="7,2" Margin="9,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="Установщик" FontSize="12" FontWeight="SemiBold" Foreground="#9EC9FF" />
+                                    </Border>
                                 </StackPanel>
-                            </Border>
-
-                            <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
-                                <Border Width="6" Height="6" CornerRadius="3" Background="{StaticResource AccentMintBrush}"
-                                        VerticalAlignment="Center" />
-                                <TextBlock Text="Перед установкой закройте HeroTweaker. Настройки не удаляются."
-                                           FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="9,0,0,0" />
+                                <TextBlock Text="Системная утилита · Windows x64" FontSize="12"
+                                           Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0" />
                             </StackPanel>
                         </StackPanel>
 
-                        <Border Grid.Column="1" Background="{StaticResource CardGradientBrush}" BorderBrush="{StaticResource BorderBrush}"
-                                BorderThickness="1" CornerRadius="18" Padding="18,18,18,16" VerticalAlignment="Center">
-                            <StackPanel>
-                                <TextBlock Text="ЧТО БУДЕТ СДЕЛАНО" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                           FontWeight="SemiBold" Foreground="{StaticResource AccentMintBrush}" Margin="0,0,0,13" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-
-                                    <Border Grid.Row="0" Grid.Column="0" Background="#0E1624" BorderBrush="#22314A"
-                                            BorderThickness="1" CornerRadius="12" Padding="12,11" Margin="0,0,5,10">
-                                        <StackPanel>
-                                            <TextBlock Text="01" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                                       FontWeight="SemiBold" Foreground="{StaticResource AccentBlueBrush}" />
-                                            <TextBlock Text="Установка" FontSize="14" FontWeight="SemiBold"
-                                                       Foreground="{StaticResource TextPrimaryBrush}" Margin="0,5,0,0" />
-                                            <TextBlock Text="Program Files, права администратора" FontSize="13.5"
-                                                       Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Row="0" Grid.Column="1" Background="#0E1624" BorderBrush="#22314A"
-                                            BorderThickness="1" CornerRadius="12" Padding="12,11" Margin="5,0,0,10">
-                                        <StackPanel>
-                                            <TextBlock Text="02" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                                       FontWeight="SemiBold" Foreground="{StaticResource AccentBlueBrush}" />
-                                            <TextBlock Text="Ярлыки" FontSize="14" FontWeight="SemiBold"
-                                                       Foreground="{StaticResource TextPrimaryBrush}" Margin="0,5,0,0" />
-                                            <TextBlock Text="Рабочий стол и меню «Пуск»" FontSize="13.5"
-                                                       Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Row="1" Grid.Column="0" Background="#0E1624" BorderBrush="#22314A"
-                                            BorderThickness="1" CornerRadius="12" Padding="12,11" Margin="0,0,5,0">
-                                        <StackPanel>
-                                            <TextBlock Text="03" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                                       FontWeight="SemiBold" Foreground="{StaticResource AccentBlueBrush}" />
-                                            <TextBlock Text="Обновление" FontSize="14" FontWeight="SemiBold"
-                                                       Foreground="{StaticResource TextPrimaryBrush}" Margin="0,5,0,0" />
-                                            <TextBlock Text="Поверх старой версии, настройки сохраняются" FontSize="13.5"
-                                                       Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Border Grid.Row="1" Grid.Column="1" Background="#0E1624" BorderBrush="#22314A"
-                                            BorderThickness="1" CornerRadius="12" Padding="12,11" Margin="5,0,0,0">
-                                        <StackPanel>
-                                            <TextBlock Text="04" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                                       FontWeight="SemiBold" Foreground="{StaticResource AccentBlueBrush}" />
-                                            <TextBlock Text="Удаление" FontSize="14" FontWeight="SemiBold"
-                                                       Foreground="{StaticResource TextPrimaryBrush}" Margin="0,5,0,0" />
-                                            <TextBlock Text="Через «Приложения и возможности»" FontSize="13.5"
-                                                       Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
-                                <Border Height="1" Background="#22314A" Margin="0,14,0,11" />
-                                <TextBlock Text="GitHub Releases" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                           Foreground="{StaticResource TextMutedBrush}" />
-                                <TextBlock FontSize="13.5" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
-                                    <Hyperlink NavigateUri="https://github.com/krestyan1n/HeroTweaker/releases"
-                                               RequestNavigate="RepoLink_RequestNavigate"
-                                               Foreground="#9DBBFF"
-                                               TextDecorations="Underline">github.com/krestyan1n/HeroTweaker/releases</Hyperlink>
-                                </TextBlock>
-                            </StackPanel>
-                        </Border>
-
-                        <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,18,0,0">
-                            <Button x:Name="WelcomeUninstallButton" Style="{StaticResource GhostDangerButton}"
-                                    Content="Удалить установленную версию" HorizontalAlignment="Left"
-                                    Visibility="Collapsed" Click="WelcomeUninstall_Click" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button Style="{StaticResource SecondaryButton}" Content="Отмена" IsCancel="True" Click="Cancel_Click" />
-                                <Button x:Name="WelcomePrimaryButton" Style="{StaticResource PrimaryButton}" Content="Установить"
-                                        Margin="10,0,0,0" Click="WelcomePrimary_Click" />
-                            </StackPanel>
-                        </Grid>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock x:Name="HeaderVersionText" Text="v0.9.5.1  ·  Windows x64"
+                                       FontFamily="Cascadia Mono, Consolas" FontSize="12"
+                                       Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"
+                                       Margin="0,0,14,0" />
+                            <Button x:Name="MinimizeButton" Style="{StaticResource WindowButton}" Content="–" Click="Minimize_Click" />
+                            <Button x:Name="CloseWindowButton" Style="{StaticResource WindowButton}" Content="✕" Click="Close_Click" Margin="4,0,0,0" />
+                        </StackPanel>
                     </Grid>
 
-                    <!-- Options -->
-                    <Grid x:Name="OptionsPage" Visibility="Collapsed">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <StackPanel>
-                            <TextBlock x:Name="OptionsKicker" Text="ПАРАМЕТРЫ" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                       FontWeight="SemiBold" Foreground="{StaticResource AccentMintBrush}" />
-                            <TextBlock x:Name="OptionsTitle" Text="Параметры установки" FontSize="30" FontWeight="SemiBold"
-                                       Foreground="{StaticResource TextPrimaryBrush}" Margin="0,7,0,0" />
-                            <TextBlock x:Name="OptionsSubtitle" Text="Выберите папку установки и дополнительные параметры."
-                                       FontSize="14.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
-                                       Margin="0,7,0,0" />
+                    <!-- Steps -->
+                    <Grid Grid.Row="1" Margin="26,6,26,0">
+                        <StackPanel x:Name="InstallStepsPanel" Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Border x:Name="Step1Container" Background="#101724" BorderBrush="#243246" BorderThickness="1"
+                                    CornerRadius="10" Padding="10,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border x:Name="Step1Badge" Width="22" Height="22" CornerRadius="11" Background="#1A2639"
+                                            BorderBrush="#31445E" BorderThickness="1">
+                                        <TextBlock x:Name="Step1Number" Text="01" FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12" FontWeight="SemiBold" Foreground="#93A4BA"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="Step1Label" Text="Приветствие" FontSize="13"
+                                               Foreground="#8A9AB2" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Border Width="20" Height="1" Background="#2A3B52" VerticalAlignment="Center" Margin="6,0" />
+                            <Border x:Name="Step2Container" Background="#101724" BorderBrush="#243246" BorderThickness="1"
+                                    CornerRadius="10" Padding="10,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border x:Name="Step2Badge" Width="22" Height="22" CornerRadius="11" Background="#1A2639"
+                                            BorderBrush="#31445E" BorderThickness="1">
+                                        <TextBlock x:Name="Step2Number" Text="02" FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12" FontWeight="SemiBold" Foreground="#93A4BA"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="Step2Label" Text="Параметры" FontSize="13"
+                                               Foreground="#8A9AB2" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Border Width="20" Height="1" Background="#2A3B52" VerticalAlignment="Center" Margin="6,0" />
+                            <Border x:Name="Step3Container" Background="#101724" BorderBrush="#243246" BorderThickness="1"
+                                    CornerRadius="10" Padding="10,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border x:Name="Step3Badge" Width="22" Height="22" CornerRadius="11" Background="#1A2639"
+                                            BorderBrush="#31445E" BorderThickness="1">
+                                        <TextBlock x:Name="Step3Number" Text="03" FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12" FontWeight="SemiBold" Foreground="#93A4BA"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="Step3Label" Text="Установка" FontSize="13"
+                                               Foreground="#8A9AB2" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Border Width="20" Height="1" Background="#2A3B52" VerticalAlignment="Center" Margin="6,0" />
+                            <Border x:Name="Step4Container" Background="#101724" BorderBrush="#243246" BorderThickness="1"
+                                    CornerRadius="10" Padding="10,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border x:Name="Step4Badge" Width="22" Height="22" CornerRadius="11" Background="#1A2639"
+                                            BorderBrush="#31445E" BorderThickness="1">
+                                        <TextBlock x:Name="Step4Number" Text="04" FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12" FontWeight="SemiBold" Foreground="#93A4BA"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="Step4Label" Text="Готово" FontSize="13"
+                                               Foreground="#8A9AB2" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
-                        <Grid Grid.Row="1" Margin="0,18,0,0">
+                        <StackPanel x:Name="UninstallStepsPanel" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed">
+                            <Border x:Name="UninstallStepContainer" Background="#2A1824" BorderBrush="#5E3444" BorderThickness="1"
+                                    CornerRadius="10" Padding="12,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border x:Name="UninstallStepBadge" Width="22" Height="22" CornerRadius="11"
+                                            Background="#3A1E2A" BorderBrush="#F08A9A" BorderThickness="1">
+                                        <TextBlock x:Name="UninstallStepNumber" Text="!" FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="#FFB3BD" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="UninstallStepLabel" Text="Удаление HeroTweaker" FontSize="13"
+                                               Foreground="#FFD1D7" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Pages -->
+                    <Grid Grid.Row="2" Margin="28,14,28,22">
+
+                        <!-- Welcome -->
+                        <Grid x:Name="WelcomePage" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.14*" />
-                                <ColumnDefinition Width="0.86*" />
+                                <ColumnDefinition Width="1.06*" />
+                                <ColumnDefinition Width="0.94*" />
                             </Grid.ColumnDefinitions>
 
-                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                                <Border Background="{StaticResource CardGradientBrush}" BorderBrush="{StaticResource BorderBrush}"
-                                        BorderThickness="1" CornerRadius="16" Padding="17,14">
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,24,0">
+                                <Border Background="#1A3350" BorderBrush="#3D6C9E" BorderThickness="1" CornerRadius="7"
+                                        Padding="10,4" HorizontalAlignment="Left">
+                                    <TextBlock Text="Установка на Windows x64" FontSize="12.5" FontWeight="SemiBold" Foreground="#9ED2FF" />
+                                </Border>
+                                <TextBlock x:Name="WelcomeTitle" Text="HeroTweaker" FontSize="40" FontWeight="SemiBold"
+                                           FontFamily="Segoe UI Variable Display, Segoe UI, Arial"
+                                           Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"
+                                           LineHeight="44" Margin="0,16,0,0" />
+                                <TextBlock x:Name="WelcomeSubtitle" Text="Установка системной утилиты HeroTweaker с ярлыками и удалением через Windows."
+                                           FontSize="15.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
+                                           LineHeight="25" Margin="0,12,0,0" />
+
+                                <Border x:Name="ExistingNoticeBorder" Visibility="Collapsed" Background="#14283F"
+                                        BorderBrush="#36618C" BorderThickness="1" CornerRadius="12" Padding="14,11" Margin="0,18,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="Папка установки" FontSize="13.5" FontWeight="SemiBold"
-                                                   Foreground="#D9E3F2" />
-                                        <Grid Margin="0,9,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBox x:Name="InstallPathTextBox" Style="{StaticResource HeroTextBox}"
-                                                     TextChanged="InstallPathTextBox_TextChanged" />
-                                            <Button x:Name="BrowseButton" Grid.Column="1" Style="{StaticResource SecondaryButton}"
-                                                    Content="Обзор…" Height="44" MinWidth="88" Padding="14,0" Margin="8,0,0,0" Click="Browse_Click" />
-                                        </Grid>
-                                        <TextBlock x:Name="PathHintText" Text="Будет выполнено обновление существующей установки. Путь изменить нельзя."
-                                                   FontSize="13.5" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"
-                                                   Visibility="Collapsed" TextWrapping="Wrap" />
-                                        <TextBlock x:Name="OptionsErrorText" Foreground="#FF9DA8" FontSize="13" Margin="0,8,0,0"
-                                                   Visibility="Collapsed" TextWrapping="Wrap" />
+                                        <TextBlock Text="Установка уже найдена" FontSize="12.5" FontWeight="SemiBold" Foreground="#9ED2FF" />
+                                        <TextBlock x:Name="ExistingNoticeText" FontSize="13.5" Foreground="#D2DFF1"
+                                                   TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0" />
                                     </StackPanel>
                                 </Border>
 
-                                <Border Background="{StaticResource CardGradientBrush}" BorderBrush="{StaticResource BorderBrush}"
-                                        BorderThickness="1" CornerRadius="16" Padding="17,14" Margin="0,12,0,0">
-                                    <StackPanel>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Border x:Name="WebViewStatusDot" Width="9" Height="9" CornerRadius="5"
-                                                    Background="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="WebViewStatusText" Text="Проверка WebView2 Runtime…" FontSize="13.5"
-                                                       Foreground="#D9E3F2" Margin="10,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                                    <Border Width="6" Height="6" CornerRadius="3" Background="{StaticResource AccentMintBrush}"
+                                            VerticalAlignment="Center" />
+                                    <TextBlock Text="Перед установкой закройте HeroTweaker. Настройки не удаляются."
+                                               FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="9,0,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <Border Grid.Column="1" Style="{StaticResource GlassPanel}" Padding="17,16" VerticalAlignment="Center">
+                                <StackPanel>
+                                    <TextBlock Text="Что будет сделано" FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{StaticResource AccentMintBrush}" Margin="0,0,0,11" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <Border Grid.Row="0" Grid.Column="0" Background="#B30E1726" BorderBrush="#24344A"
+                                                BorderThickness="1" CornerRadius="11" Padding="11,10" Margin="0,0,5,9">
+                                            <StackPanel>
+                                                <Border Width="22" Height="22" CornerRadius="6" Background="#2438BDF8" HorizontalAlignment="Left">
+                                                    <TextBlock Text="1" FontSize="12" FontWeight="SemiBold" Foreground="#9ED2FF"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Text="Установка" FontSize="13.5" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource TextPrimaryBrush}" Margin="0,7,0,0" />
+                                                <TextBlock Text="В Program Files, с правами администратора" FontSize="12.5"
+                                                           Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" LineHeight="18" Margin="0,3,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="0" Grid.Column="1" Background="#B30E1726" BorderBrush="#2D374E"
+                                                BorderThickness="1" CornerRadius="11" Padding="11,10" Margin="5,0,0,9">
+                                            <StackPanel>
+                                                <Border Width="22" Height="22" CornerRadius="6" Background="#24B49CFF" HorizontalAlignment="Left">
+                                                    <TextBlock Text="2" FontSize="12" FontWeight="SemiBold" Foreground="#D8CCFF"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Text="Ярлыки" FontSize="13.5" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource TextPrimaryBrush}" Margin="0,7,0,0" />
+                                                <TextBlock Text="Рабочий стол и меню «Пуск»" FontSize="12.5"
+                                                           Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" LineHeight="18" Margin="0,3,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="1" Grid.Column="0" Background="#B30E1726" BorderBrush="#24394A"
+                                                BorderThickness="1" CornerRadius="11" Padding="11,10" Margin="0,0,5,0">
+                                            <StackPanel>
+                                                <Border Width="22" Height="22" CornerRadius="6" Background="#2436D6C4" HorizontalAlignment="Left">
+                                                    <TextBlock Text="3" FontSize="12" FontWeight="SemiBold" Foreground="#A8F0E6"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Text="Обновление" FontSize="13.5" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource TextPrimaryBrush}" Margin="0,7,0,0" />
+                                                <TextBlock Text="Поверх старой версии, настройки сохраняются" FontSize="12.5"
+                                                           Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" LineHeight="18" Margin="0,3,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="1" Grid.Column="1" Background="#B30E1726" BorderBrush="#3B3440"
+                                                BorderThickness="1" CornerRadius="11" Padding="11,10" Margin="5,0,0,0">
+                                            <StackPanel>
+                                                <Border Width="22" Height="22" CornerRadius="6" Background="#24E6BE75" HorizontalAlignment="Left">
+                                                    <TextBlock Text="4" FontSize="12" FontWeight="SemiBold" Foreground="#F0D4A0"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Text="Удаление" FontSize="13.5" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource TextPrimaryBrush}" Margin="0,7,0,0" />
+                                                <TextBlock Text="Через «Приложения и возможности»" FontSize="12.5"
+                                                           Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" LineHeight="18" Margin="0,3,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                    <Border Height="1" Background="#24344A" Margin="0,13,0,10" />
+                                    <TextBlock Text="Релизы на GitHub" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock FontSize="13" Margin="0,3,0,0" TextTrimming="CharacterEllipsis">
+                                        <Hyperlink NavigateUri="https://github.com/krestyan1n/HeroTweaker/releases"
+                                                   RequestNavigate="RepoLink_RequestNavigate"
+                                                   Foreground="#9ED2FF" TextDecorations="Underline">github.com/krestyan1n/HeroTweaker/releases</Hyperlink>
+                                    </TextBlock>
+                                </StackPanel>
+                            </Border>
+
+                            <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,0">
+                                <Button x:Name="WelcomeUninstallButton" Style="{StaticResource GhostDangerButton}"
+                                        Content="Удалить установленную версию" HorizontalAlignment="Left"
+                                        Visibility="Collapsed" Click="WelcomeUninstall_Click" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource SecondaryButton}" Content="Отмена" IsCancel="True" Click="Cancel_Click" />
+                                    <Button x:Name="WelcomePrimaryButton" Style="{StaticResource PrimaryButton}" Content="Установить"
+                                            Margin="9,0,0,0" Click="WelcomePrimary_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+
+                        <!-- Options -->
+                        <Grid x:Name="OptionsPage" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel>
+                                <TextBlock x:Name="OptionsKicker" Text="Параметры" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource AccentMintBrush}" />
+                                <TextBlock x:Name="OptionsTitle" Text="Параметры установки" FontSize="28" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}" Margin="0,6,0,0" />
+                                <TextBlock x:Name="OptionsSubtitle" Text="Выберите папку установки и дополнительные параметры."
+                                           FontSize="14" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
+                                           Margin="0,6,0,0" />
+                            </StackPanel>
+
+                            <Grid Grid.Row="1" Margin="0,16,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.12*" />
+                                    <ColumnDefinition Width="0.88*" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                    <Border Style="{StaticResource GlassPanel}" Padding="16,14">
+                                        <StackPanel>
+                                            <TextBlock Text="Папка установки" FontSize="13.5" FontWeight="SemiBold" Foreground="#D9E4F2" />
+                                            <Grid Margin="0,8,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox x:Name="InstallPathTextBox" Style="{StaticResource HeroTextBox}"
+                                                         TextChanged="InstallPathTextBox_TextChanged" />
+                                                <Button x:Name="BrowseButton" Grid.Column="1" Style="{StaticResource SecondaryButton}"
+                                                        Content="Обзор…" Height="42" MinWidth="88" Padding="14,0" Margin="8,0,0,0" Click="Browse_Click" />
+                                            </Grid>
+                                            <TextBlock x:Name="PathHintText" Text="Будет выполнено обновление существующей установки. Путь изменить нельзя."
+                                                       FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="0,8,0,0"
+                                                       Visibility="Collapsed" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="OptionsErrorText" Foreground="#FF9DA8" FontSize="13" Margin="0,8,0,0"
+                                                       Visibility="Collapsed" TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <CheckBox x:Name="InstallWebViewCheckBox" Style="{StaticResource HeroCheckBox}"
-                                                  Content="Попытаться установить WebView2 Runtime (потребуется интернет)"
-                                                  IsChecked="True" Margin="0,12,0,0" Visibility="Collapsed" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                                <Border Background="{StaticResource CardGradientBrush}" BorderBrush="{StaticResource BorderBrush}"
-                                        BorderThickness="1" CornerRadius="16" Padding="17,14">
-                                    <StackPanel>
-                                        <TextBlock Text="Ярлыки и запуск" FontSize="13.5" FontWeight="SemiBold"
-                                                   Foreground="#D9E3F2" Margin="0,0,0,13" />
-                                        <CheckBox x:Name="DesktopShortcutCheckBox" Style="{StaticResource HeroCheckBox}"
-                                                  Content="Создать ярлык на рабочем столе" IsChecked="True" />
-                                        <CheckBox x:Name="StartMenuShortcutCheckBox" Style="{StaticResource HeroCheckBox}"
-                                                  Content="Создать ярлык в меню «Пуск»" IsChecked="True" Margin="0,11,0,0" />
-                                        <CheckBox x:Name="LaunchAfterCheckBox" Style="{StaticResource HeroCheckBox}"
-                                                  Content="Запустить HeroTweaker после установки" IsChecked="True" Margin="0,11,0,0" />
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Background="#101D2B" BorderBrush="#24425A" BorderThickness="1" CornerRadius="16"
-                                        Padding="17,14" Margin="0,12,0,0">
-                                    <StackPanel>
-                                        <TextBlock Text="СОХРАНЕНИЕ ДАННЫХ" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                                   FontWeight="SemiBold" Foreground="{StaticResource AccentMintBrush}" />
-                                        <TextBlock Text="При обновлении пользовательские настройки и история остаются на месте."
-                                                   FontSize="13" Foreground="#B9C7DA" TextWrapping="Wrap" LineHeight="20" Margin="0,7,0,0" />
-                                    </StackPanel>
-                                </Border>
-                            </StackPanel>
-                        </Grid>
-
-                        <Grid Grid.Row="2" Margin="0,16,0,0">
-                            <Button Style="{StaticResource SecondaryButton}" Content="Назад" HorizontalAlignment="Left"
-                                    Click="OptionsBack_Click" />
-                            <Button x:Name="InstallButton" Style="{StaticResource PrimaryButton}" Content="Установить"
-                                    HorizontalAlignment="Right" Click="Install_Click" />
-                        </Grid>
-                    </Grid>
-
-                    <!-- Uninstall confirmation -->
-                    <Grid x:Name="UninstallConfirmPage" Visibility="Collapsed">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <StackPanel VerticalAlignment="Center" MaxWidth="640" HorizontalAlignment="Left">
-                            <Border Background="#2A1622" BorderBrush="#7A3A4D" BorderThickness="1" CornerRadius="8"
-                                    Padding="10,4" HorizontalAlignment="Left">
-                                <TextBlock Text="УДАЛЕНИЕ" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                           FontWeight="SemiBold" Foreground="#FF9DA8" />
-                            </Border>
-                            <TextBlock Text="Удалить HeroTweaker?" FontSize="34" FontWeight="Bold"
-                                       FontFamily="Segoe UI Variable Display, Segoe UI, Arial"
-                                       Foreground="{StaticResource TextPrimaryBrush}" Margin="0,16,0,0" />
-                            <TextBlock Text="Программа будет закрыта, файлы и ярлыки удалены, запись из «Приложений и возможностей» очищена."
-                                       FontSize="14.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
-                                       LineHeight="23" Margin="0,12,0,0" />
-
-                            <Border Background="{StaticResource CardGradientBrush}" BorderBrush="{StaticResource BorderBrush}"
-                                    BorderThickness="1" CornerRadius="16" Padding="17,14" Margin="0,22,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="УДАЛЯЕМАЯ УСТАНОВКА" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                               Foreground="{StaticResource TextMutedBrush}" />
-                                    <TextBlock x:Name="UninstallInfoText" FontSize="14" Foreground="#D9E3F2"
-                                               TextWrapping="Wrap" LineHeight="22" Margin="0,7,0,0" />
-                                </StackPanel>
-                            </Border>
-                            <CheckBox x:Name="DeleteUserDataCheckBox" Style="{StaticResource HeroCheckBox}"
-                                      Content="Также удалить пользовательские данные и настройки" Margin="0,18,0,0" />
-                            <TextBlock Text="Будут удалены история операций, кэш, отчёты и профиль WebView2. Без этой галочки данные сохраняются."
-                                       FontSize="13.5" Foreground="{StaticResource TextMutedBrush}" Margin="30,7,0,0"
-                                       TextWrapping="Wrap" LineHeight="19" />
-                        </StackPanel>
-
-                        <Grid Grid.Row="1" Margin="0,18,0,0">
-                            <Button x:Name="UninstallCancelButton" Style="{StaticResource SecondaryButton}" Content="Отмена"
-                                    HorizontalAlignment="Left" Click="UninstallCancel_Click" />
-                            <Button x:Name="UninstallButton" Style="{StaticResource DangerButton}" Content="Удалить"
-                                    HorizontalAlignment="Right" Click="UninstallConfirm_Click" />
-                        </Grid>
-                    </Grid>
-
-                    <!-- Progress -->
-                    <Grid x:Name="ProgressPage" Visibility="Collapsed">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="720">
-                            <TextBlock x:Name="ProgressKicker" Text="ВЫПОЛНЕНИЕ" HorizontalAlignment="Center"
-                                       FontFamily="Cascadia Mono, Consolas" FontSize="12" FontWeight="SemiBold"
-                                       Foreground="{StaticResource AccentMintBrush}" />
-                            <TextBlock x:Name="ProgressTitle" Text="Установка HeroTweaker" HorizontalAlignment="Center"
-                                       FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"
-                                       Margin="0,8,0,0" />
-                            <TextBlock x:Name="ProgressSubtitle" Text="Подготовка файлов и регистрация программы в системе."
-                                       HorizontalAlignment="Center" TextAlignment="Center" FontSize="14"
-                                       Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,7,0,0" />
-
-                            <TextBlock x:Name="ProgressPercentText" Text="0%" HorizontalAlignment="Center"
-                                       FontFamily="Segoe UI Variable Display, Segoe UI, Arial" FontSize="62" FontWeight="Bold"
-                                       Foreground="{StaticResource AccentGradientBrush}" Margin="0,16,0,0" />
-                            <TextBlock x:Name="ProgressStatusText" Text="Подготовка…" HorizontalAlignment="Center"
-                                       FontSize="14.5" Foreground="#D9E3F2" Margin="0,2,0,0" TextWrapping="Wrap" TextAlignment="Center" />
-                            <ProgressBar x:Name="OperationProgressBar" Style="{StaticResource HeroProgressBar}"
-                                         Minimum="0" Maximum="100" Value="0" Margin="0,16,0,0" />
-
-                            <Border Background="#070B12" BorderBrush="#22314A" BorderThickness="1" CornerRadius="14"
-                                    Margin="0,22,0,0">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="155" />
-                                    </Grid.RowDefinitions>
-                                    <Border BorderBrush="#1A2639" BorderThickness="0,0,0,1" Padding="14,9">
-                                        <TextBlock Text="ЖУРНАЛ ВЫПОЛНЕНИЯ" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                                   FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" />
                                     </Border>
-                                    <TextBox x:Name="ProgressLogBox" Grid.Row="1" Style="{StaticResource LogTextBox}" />
-                                </Grid>
-                            </Border>
-                        </StackPanel>
-                        <TextBlock Grid.Row="1" Text="Не закрывайте окно во время выполнения операции — это может занять несколько минут."
-                                   HorizontalAlignment="Center" FontSize="13.5" Foreground="{StaticResource TextMutedBrush}"
-                                   TextWrapping="Wrap" />
-                    </Grid>
 
-                    <!-- Finish -->
-                    <Grid x:Name="FinishPage" Visibility="Collapsed">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="640" Width="640">
-                            <Border Width="72" Height="72" CornerRadius="36" Background="#122E33"
-                                    BorderBrush="{StaticResource AccentMintBrush}" BorderThickness="1" HorizontalAlignment="Center">
-                                <Path Data="M2,11 L9,18 L22,3" Stroke="{StaticResource AccentMintBrush}" StrokeThickness="2.8"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                      Width="30" Height="24" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <TextBlock x:Name="FinishTitle" Text="HeroTweaker установлен" HorizontalAlignment="Center"
-                                       FontFamily="Segoe UI Variable Display, Segoe UI, Arial" FontSize="32" FontWeight="Bold"
-                                       Foreground="{StaticResource TextPrimaryBrush}" Margin="0,18,0,0" />
-                            <TextBlock x:Name="FinishSubtitle" Text="Установка завершена." HorizontalAlignment="Center"
-                                       FontSize="14.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,8,0,0" />
-
-                            <Border Background="{StaticResource CardGradientBrush}" BorderBrush="{StaticResource BorderBrush}"
-                                    BorderThickness="1" CornerRadius="16" Padding="18,15" Margin="0,22,0,0">
-                                <TextBlock x:Name="FinishDetailsText" FontSize="14" Foreground="#D2DFF1"
-                                           TextWrapping="Wrap" LineHeight="23" />
-                            </Border>
-                            <Border x:Name="FinishWarningBorder" Visibility="Collapsed" Background="#2B2214"
-                                    BorderBrush="#75592A" BorderThickness="1" CornerRadius="12" Padding="14,11" Margin="0,12,0,0">
-                                <TextBlock x:Name="FinishWarningText" FontSize="13" Foreground="#F1C87E"
-                                           TextWrapping="Wrap" LineHeight="20" />
-                            </Border>
-                            <TextBlock x:Name="FinishLogPathText" FontSize="13.5" Foreground="{StaticResource TextMutedBrush}"
-                                       TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,14,0,0" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
-                            <Button Style="{StaticResource GhostButton}" Content="Открыть лог" Click="OpenLog_Click" />
-                            <Button x:Name="FinishActionButton" Style="{StaticResource PrimaryButton}" Content="Готово"
-                                    Margin="10,0,0,0" Click="FinishAction_Click" />
-                        </StackPanel>
-                    </Grid>
-
-                    <!-- Error -->
-                    <Grid x:Name="ErrorPage" Visibility="Collapsed">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="680" Width="680">
-                            <Border Background="#2A1622" BorderBrush="#7A3A4D" BorderThickness="1" CornerRadius="8"
-                                    Padding="10,4" HorizontalAlignment="Center">
-                                <TextBlock Text="ОШИБКА" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                           FontWeight="SemiBold" Foreground="#FF9DA8" />
-                            </Border>
-                            <TextBlock x:Name="ErrorTitle" Text="Не удалось выполнить операцию" HorizontalAlignment="Center"
-                                       TextAlignment="Center" FontFamily="Segoe UI Variable Display, Segoe UI, Arial"
-                                       FontSize="30" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"
-                                       TextWrapping="Wrap" Margin="0,16,0,0" />
-                            <TextBlock x:Name="ErrorSubtitle" Text="Подробности ниже." HorizontalAlignment="Center"
-                                       TextAlignment="Center" FontSize="14.5" Foreground="{StaticResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap" Margin="0,8,0,0" />
-
-                            <Border Background="#1B111A" BorderBrush="#5E3040" BorderThickness="1" CornerRadius="16"
-                                    Padding="17,14" Margin="0,22,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="ЧТО ПРОИЗОШЛО" FontFamily="Cascadia Mono, Consolas" FontSize="12"
-                                               FontWeight="SemiBold" Foreground="#FF9DA8" Margin="0,0,0,9" />
-                                    <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto">
-                                        <TextBlock x:Name="ErrorDetailsText" FontSize="14" Foreground="#F1D5DA"
-                                                   TextWrapping="Wrap" LineHeight="22" />
-                                    </ScrollViewer>
-                                    <TextBlock x:Name="ErrorLogPathText" FontSize="13.5" Foreground="{StaticResource TextMutedBrush}"
-                                               TextWrapping="Wrap" Margin="0,12,0,0" />
+                                    <Border Style="{StaticResource GlassPanel}" Padding="16,14" Margin="0,12,0,0">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border x:Name="WebViewStatusDot" Width="8" Height="8" CornerRadius="4"
+                                                        Background="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="WebViewStatusText" Text="Проверка WebView2 Runtime…" FontSize="13"
+                                                           Foreground="#D9E4F2" Margin="9,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="InstallWebViewCheckBox" Style="{StaticResource HeroCheckBox}"
+                                                      Content="Попытаться установить WebView2 Runtime (потребуется интернет)"
+                                                      IsChecked="True" Margin="0,10,0,0" Visibility="Collapsed" />
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
-                            </Border>
-                        </StackPanel>
 
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
-                            <Button x:Name="ErrorRetryButton" Style="{StaticResource SecondaryButton}" Content="Назад"
-                                    Click="ErrorRetry_Click" Margin="0,0,8,0" Visibility="Collapsed" />
-                            <Button Style="{StaticResource GhostButton}" Content="Открыть лог" Click="OpenLog_Click" />
-                            <Button x:Name="ErrorCloseButton" Style="{StaticResource SecondaryButton}" Content="Закрыть"
-                                    Margin="8,0,0,0" Click="Cancel_Click" />
-                        </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                    <Border Style="{StaticResource GlassPanel}" Padding="16,14">
+                                        <StackPanel>
+                                            <TextBlock Text="Ярлыки и запуск" FontSize="13.5" FontWeight="SemiBold"
+                                                       Foreground="#D9E4F2" Margin="0,0,0,11" />
+                                            <CheckBox x:Name="DesktopShortcutCheckBox" Style="{StaticResource HeroCheckBox}"
+                                                      Content="Создать ярлык на рабочем столе" IsChecked="True" />
+                                            <CheckBox x:Name="StartMenuShortcutCheckBox" Style="{StaticResource HeroCheckBox}"
+                                                      Content="Создать ярлык в меню «Пуск»" IsChecked="True" Margin="0,10,0,0" />
+                                            <CheckBox x:Name="LaunchAfterCheckBox" Style="{StaticResource HeroCheckBox}"
+                                                      Content="Запустить HeroTweaker после установки" IsChecked="True" Margin="0,10,0,0" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Background="{StaticResource MintCardBrush}" BorderBrush="#44A366B0" BorderThickness="1"
+                                            CornerRadius="16" Padding="16,14" Margin="0,12,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="Сохранение данных" FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{StaticResource AccentMintBrush}" />
+                                            <TextBlock Text="При обновлении пользовательские настройки и история остаются на месте."
+                                                       FontSize="13" Foreground="#B9C7DA" TextWrapping="Wrap" LineHeight="20" Margin="0,6,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Grid.Row="2" Margin="0,14,0,0">
+                                <Button Style="{StaticResource SecondaryButton}" Content="Назад" HorizontalAlignment="Left"
+                                        Click="OptionsBack_Click" />
+                                <Button x:Name="InstallButton" Style="{StaticResource PrimaryButton}" Content="Установить"
+                                        HorizontalAlignment="Right" Click="Install_Click" />
+                            </Grid>
+                        </Grid>
+<!-- Uninstall confirmation -->
+                        <Grid x:Name="UninstallConfirmPage" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel VerticalAlignment="Center" MaxWidth="640" HorizontalAlignment="Left">
+                                <Border Background="#2A1824" BorderBrush="#5E3444" BorderThickness="1" CornerRadius="7"
+                                        Padding="10,4" HorizontalAlignment="Left">
+                                    <TextBlock Text="Удаление" FontSize="12.5" FontWeight="SemiBold" Foreground="#F3A5B1" />
+                                </Border>
+                                <TextBlock Text="Удалить HeroTweaker?" FontSize="32" FontWeight="SemiBold"
+                                           FontFamily="Segoe UI Variable Display, Segoe UI, Arial"
+                                           Foreground="{StaticResource TextPrimaryBrush}" Margin="0,14,0,0" />
+                                <TextBlock Text="Программа будет закрыта, файлы и ярлыки удалены, запись из «Приложений и возможностей» очищена."
+                                           FontSize="14.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap"
+                                           LineHeight="23" Margin="0,10,0,0" />
+
+                                <Border Style="{StaticResource GlassPanel}" Padding="16,14" Margin="0,20,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Удаляемая установка" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                        <TextBlock x:Name="UninstallInfoText" FontSize="13.5" Foreground="#D9E4F2"
+                                                   TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <CheckBox x:Name="DeleteUserDataCheckBox" Style="{StaticResource HeroCheckBox}"
+                                          Content="Также удалить пользовательские данные и настройки" Margin="0,16,0,0" />
+                                <TextBlock Text="Будут удалены история операций, кэш, отчёты и профиль WebView2. Без этой галочки данные сохраняются."
+                                           FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="28,7,0,0"
+                                           TextWrapping="Wrap" LineHeight="19" />
+                            </StackPanel>
+
+                            <Grid Grid.Row="1" Margin="0,16,0,0">
+                                <Button x:Name="UninstallCancelButton" Style="{StaticResource SecondaryButton}" Content="Отмена"
+                                        HorizontalAlignment="Left" Click="UninstallCancel_Click" />
+                                <Button x:Name="UninstallButton" Style="{StaticResource DangerButton}" Content="Удалить"
+                                        HorizontalAlignment="Right" Click="UninstallConfirm_Click" />
+                            </Grid>
+                        </Grid>
+
+                        <!-- Progress -->
+                        <Grid x:Name="ProgressPage" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="720">
+                                <TextBlock x:Name="ProgressKicker" Text="Выполнение" HorizontalAlignment="Center"
+                                           FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AccentMintBrush}" />
+                                <TextBlock x:Name="ProgressTitle" Text="Установка HeroTweaker" HorizontalAlignment="Center"
+                                           FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,6,0,0" />
+                                <TextBlock x:Name="ProgressSubtitle" Text="Подготовка файлов и регистрация программы в системе."
+                                           HorizontalAlignment="Center" TextAlignment="Center" FontSize="14"
+                                           Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+
+                                <TextBlock x:Name="ProgressPercentText" Text="0%" HorizontalAlignment="Center"
+                                           FontFamily="Segoe UI Variable Display, Segoe UI, Arial" FontSize="58" FontWeight="SemiBold"
+                                           Foreground="{StaticResource AccentBlueBrush}" Margin="0,14,0,0" />
+                                <TextBlock x:Name="ProgressStatusText" Text="Подготовка…" HorizontalAlignment="Center"
+                                           FontSize="14" Foreground="#D9E4F2" Margin="0,2,0,0" TextWrapping="Wrap" TextAlignment="Center" />
+                                <ProgressBar x:Name="OperationProgressBar" Style="{StaticResource HeroProgressBar}"
+                                             Minimum="0" Maximum="100" Value="0" Margin="0,14,0,0" />
+
+                                <Border Background="#B3070C14" BorderBrush="#24344A" BorderThickness="1" CornerRadius="12"
+                                        Margin="0,18,0,0">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="150" />
+                                        </Grid.RowDefinitions>
+                                        <Border BorderBrush="#203044" BorderThickness="0,0,0,1" Padding="14,8">
+                                            <TextBlock Text="Журнал выполнения" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                        </Border>
+                                        <TextBox x:Name="ProgressLogBox" Grid.Row="1" Style="{StaticResource LogTextBox}" />
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Не закрывайте окно во время выполнения операции — это может занять несколько минут."
+                                       HorizontalAlignment="Center" FontSize="13" Foreground="{StaticResource TextMutedBrush}"
+                                       TextWrapping="Wrap" />
+                        </Grid>
+
+                        <!-- Finish -->
+                        <Grid x:Name="FinishPage" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="640" Width="640">
+                                <Border Width="68" Height="68" CornerRadius="34" Background="#122E33"
+                                        BorderBrush="{StaticResource AccentMintBrush}" BorderThickness="1" HorizontalAlignment="Center">
+                                    <Path Data="M2,11 L9,18 L22,3" Stroke="{StaticResource AccentMintBrush}" StrokeThickness="2.6"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          Width="28" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock x:Name="FinishTitle" Text="HeroTweaker установлен" HorizontalAlignment="Center"
+                                           FontFamily="Segoe UI Variable Display, Segoe UI, Arial" FontSize="30" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}" Margin="0,16,0,0" />
+                                <TextBlock x:Name="FinishSubtitle" Text="Установка завершена." HorizontalAlignment="Center"
+                                           FontSize="14.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,0" />
+
+                                <Border Style="{StaticResource GlassPanel}" Padding="17,14" Margin="0,20,0,0">
+                                    <TextBlock x:Name="FinishDetailsText" FontSize="13.5" Foreground="#D2DFF1"
+                                               TextWrapping="Wrap" LineHeight="22" />
+                                </Border>
+                                <Border x:Name="FinishWarningBorder" Visibility="Collapsed" Background="#2B2214"
+                                        BorderBrush="#75592A" BorderThickness="1" CornerRadius="12" Padding="14,10" Margin="0,10,0,0">
+                                    <TextBlock x:Name="FinishWarningText" FontSize="13" Foreground="#F1C87E"
+                                               TextWrapping="Wrap" LineHeight="20" />
+                                </Border>
+                                <TextBlock x:Name="FinishLogPathText" FontSize="13" Foreground="{StaticResource TextMutedBrush}"
+                                           TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,12,0,0" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
+                                <Button Style="{StaticResource GhostButton}" Content="Открыть лог" Click="OpenLog_Click" />
+                                <Button x:Name="FinishActionButton" Style="{StaticResource PrimaryButton}" Content="Готово"
+                                        Margin="8,0,0,0" Click="FinishAction_Click" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Error -->
+                        <Grid x:Name="ErrorPage" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="680" Width="680">
+                                <Border Background="#2A1824" BorderBrush="#5E3444" BorderThickness="1" CornerRadius="7"
+                                        Padding="10,4" HorizontalAlignment="Center">
+                                    <TextBlock Text="Ошибка" FontSize="12.5" FontWeight="SemiBold" Foreground="#F3A5B1" />
+                                </Border>
+                                <TextBlock x:Name="ErrorTitle" Text="Не удалось выполнить операцию" HorizontalAlignment="Center"
+                                           TextAlignment="Center" FontFamily="Segoe UI Variable Display, Segoe UI, Arial"
+                                           FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,14,0,0" />
+                                <TextBlock x:Name="ErrorSubtitle" Text="Подробности ниже." HorizontalAlignment="Center"
+                                           TextAlignment="Center" FontSize="14.5" Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,7,0,0" />
+
+                                <Border Background="#CC1B111A" BorderBrush="#5E3040" BorderThickness="1" CornerRadius="16"
+                                        Padding="16,14" Margin="0,20,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Что произошло" FontSize="12.5" FontWeight="SemiBold"
+                                                   Foreground="#F3A5B1" Margin="0,0,0,8" />
+                                        <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto">
+                                            <TextBlock x:Name="ErrorDetailsText" FontSize="13.5" Foreground="#F1D5DA"
+                                                       TextWrapping="Wrap" LineHeight="21" />
+                                        </ScrollViewer>
+                                        <TextBlock x:Name="ErrorLogPathText" FontSize="13" Foreground="{StaticResource TextMutedBrush}"
+                                                   TextWrapping="Wrap" Margin="0,10,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
+                                <Button x:Name="ErrorRetryButton" Style="{StaticResource SecondaryButton}" Content="Назад"
+                                        Click="ErrorRetry_Click" Margin="0,0,8,0" Visibility="Collapsed" />
+                                <Button Style="{StaticResource GhostButton}" Content="Открыть лог" Click="OpenLog_Click" />
+                                <Button x:Name="ErrorCloseButton" Style="{StaticResource SecondaryButton}" Content="Закрыть"
+                                        Margin="8,0,0,0" Click="Cancel_Click" />
+                            </StackPanel>
+                        </Grid>
+
                     </Grid>
-
                 </Grid>
             </Grid>
         </Border>

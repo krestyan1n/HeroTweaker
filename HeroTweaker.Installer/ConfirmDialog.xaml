@@ -2,47 +2,50 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="HeroTweaker"
-        Width="500" SizeToContent="Height"
+        Width="520" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False"
-        FontFamily="Segoe UI Variable Text, Segoe UI, Arial" FontSize="14.5">
+        FontFamily="Segoe UI Variable Text, Segoe UI, Arial" FontSize="14"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display">
     <Window.Resources>
         <LinearGradientBrush x:Key="DialogAccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#5B8CFF" Offset="0" />
+            <GradientStop Color="#38BDF8" Offset="0" />
             <GradientStop Color="#36D6C4" Offset="1" />
         </LinearGradientBrush>
         <LinearGradientBrush x:Key="DialogCardGradientBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#172438" Offset="0" />
-            <GradientStop Color="#0E1521" Offset="1" />
+            <GradientStop Color="#F0162437" Offset="0" />
+            <GradientStop Color="#F00D141F" Offset="1" />
         </LinearGradientBrush>
 
         <Style x:Key="DialogSecondaryButton" TargetType="Button">
-            <Setter Property="Background" Value="#162031" />
-            <Setter Property="Foreground" Value="#E8EEF9" />
+            <Setter Property="Background" Value="#182436" />
+            <Setter Property="Foreground" Value="#E8F1FF" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="13.5" />
             <Setter Property="Height" Value="40" />
             <Setter Property="MinWidth" Value="104" />
             <Setter Property="Padding" Value="18,0" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="BorderBrush" Value="#2B3B55" />
+            <Setter Property="BorderBrush" Value="#3A4D6A" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="11"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
                                 Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1D2A3E" />
+                                <Setter TargetName="Bd" Property="Background" Value="#213248" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#5538BDF8" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.8" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -51,9 +54,9 @@
         </Style>
         <Style x:Key="DialogPrimaryButton" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource DialogAccentGradientBrush}" />
-            <Setter Property="Foreground" Value="#071018" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="#061018" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="13.5" />
             <Setter Property="Height" Value="40" />
             <Setter Property="MinWidth" Value="124" />
             <Setter Property="Padding" Value="18,0" />
@@ -62,7 +65,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="11"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
@@ -82,7 +85,7 @@
             <Setter Property="Background" Value="#3A1E2A" />
             <Setter Property="Foreground" Value="#FFD1D7" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="13.5" />
             <Setter Property="Height" Value="40" />
             <Setter Property="MinWidth" Value="124" />
             <Setter Property="Padding" Value="18,0" />
@@ -92,7 +95,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="11"
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
                                 Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -113,12 +116,28 @@
     </Window.Resources>
 
     <Border Margin="14" CornerRadius="20" Background="{StaticResource DialogCardGradientBrush}"
-            BorderBrush="#2E405C" BorderThickness="1">
+            BorderBrush="#5538BDF8" BorderThickness="1">
         <Border.Effect>
             <DropShadowEffect Color="Black" BlurRadius="30" ShadowDepth="10" Opacity="0.55" />
         </Border.Effect>
         <Grid>
-            <Border Height="3" VerticalAlignment="Top" CornerRadius="20,20,0,0"
+            <Border CornerRadius="19" Margin="1">
+                <Border.Background>
+                    <RadialGradientBrush Center="0.86,0.04" GradientOrigin="0.86,0.04" RadiusX="0.95" RadiusY="1.0">
+                        <GradientStop Color="#6638BDF8" Offset="0" />
+                        <GradientStop Color="#0023425C" Offset="0.55" />
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+            <Border CornerRadius="19" Margin="1">
+                <Border.Background>
+                    <RadialGradientBrush Center="0.08,0.96" GradientOrigin="0.08,0.96" RadiusX="0.85" RadiusY="0.9">
+                        <GradientStop Color="#44B49CFF" Offset="0" />
+                        <GradientStop Color="#00B49CFF" Offset="0.58" />
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+            <Border Height="3" VerticalAlignment="Top" Margin="1,1,1,0" CornerRadius="19,19,0,0"
                     Background="{StaticResource DialogAccentGradientBrush}" />
             <Grid Margin="24,24,24,22">
                 <Grid.RowDefinitions>
@@ -127,17 +146,17 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <StackPanel MouseLeftButtonDown="Header_MouseLeftButtonDown">
-                    <TextBlock Text="HERO / CONFIRM" FontFamily="Cascadia Mono, Consolas" FontSize="12" FontWeight="SemiBold"
-                               Foreground="#8CB1FF" Margin="0,0,0,10" />
-                    <TextBlock x:Name="TitleText" FontSize="22" FontWeight="SemiBold" Foreground="#F4F7FC" TextWrapping="Wrap" />
+                    <TextBlock Text="Подтверждение" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="#9ED2FF" Margin="0,0,0,9" />
+                    <TextBlock x:Name="TitleText" FontSize="21" FontWeight="SemiBold" Foreground="#F2F6FA" TextWrapping="Wrap" />
                 </StackPanel>
-                <TextBlock x:Name="MessageText" Grid.Row="1" FontSize="14.5" Foreground="#C5D2E4" LineHeight="23"
-                           TextWrapping="Wrap" Margin="0,12,0,24" />
+                <TextBlock x:Name="MessageText" Grid.Row="1" FontSize="14" Foreground="#B7C5D7" LineHeight="22"
+                           TextWrapping="Wrap" Margin="0,10,0,22" />
                 <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button x:Name="CancelButton" Style="{StaticResource DialogSecondaryButton}" Content="Отмена"
                             IsCancel="True" Click="Cancel_Click" />
                     <Button x:Name="ConfirmButton" Style="{StaticResource DialogPrimaryButton}" Content="Продолжить"
-                            Margin="10,0,0,0" IsDefault="True" Click="Confirm_Click" />
+                            Margin="8,0,0,0" IsDefault="True" Click="Confirm_Click" />
                 </StackPanel>
             </Grid>
         </Grid>
