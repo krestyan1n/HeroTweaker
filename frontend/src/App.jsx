@@ -37,7 +37,7 @@ const navGroups = [
 ]
 
 const fallback = {
-  version: '0.9.5.1', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
+  version: '0.9.5.2', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
   cpu: null, ram: null, ramDetails: '—', cpuName: 'Определяется…', osName: 'Windows', osBuild: '',
   threads: 0, totalRam: 'RAM —', osArchitecture: '—',
   systemManufacturer: 'Производитель не определён', systemModel: 'Модель не определена',
