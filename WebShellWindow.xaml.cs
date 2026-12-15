@@ -1,10 +1,12 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Windows;
 using System.Windows.Input;
 using HeroTweaker.Core.Models;
@@ -21,6 +23,31 @@ public partial class WebShellWindow : Window
     private readonly MainViewModel _viewModel;
     private IReadOnlyList<BenchmarkRunningProcess> _benchmarkProcesses = Array.Empty<BenchmarkRunningProcess>();
     private int? _selectedBenchmarkProcessId;
+    private readonly List<BenchmarkTelemetrySample> _benchmarkLiveSamples = new();
+    private IReadOnlyList<UwpPackageModel> _uwpPackages = Array.Empty<UwpPackageModel>();
+    private IReadOnlyList<UwpPackageService.StoreCandidate> _storeCandidates = Array.Empty<UwpPackageService.StoreCandidate>();
+    private IReadOnlyList<UwpResidueModel> _uwpResidues = Array.Empty<UwpResidueModel>();
+    private string? _uwpResiduePackageName;
+    private UwpPackageModel? _uwpResidueSource;
+    private BitLockerStatusModel? _bitLockerStatus;
+    private bool _bitLockerBusy;
+    private bool _bitLockerRefreshing;
+    private bool _bitLockerMonitoringStarted;
+    private DateTime _bitLockerMonitoringStartedAt;
+    private bool _safeModeBusy;
+    private IReadOnlyList<ExperimentalMouseControllerModel> _experimentalMouseControllers = Array.Empty<ExperimentalMouseControllerModel>();
+    private string? _selectedExperimentalMouseId;
+    private bool _experimentalMouseBusy;
+    private bool _storeSearchBusy;
+    private bool _storeInstallBusy;
+    private bool _uwpBusy;
+    private int _toastSequence;
+    private CancellationTokenSource? _benchmarkAutoTrackCts;
+    private CancellationTokenSource? _benchmarkCaptureCts;
+    private volatile bool _benchmarkAutoFocusLost;
+    private bool _benchmarkAutoTracking;
+    private bool _benchmarkSelectingForeground;
+    private string _benchmarkAutoStatus = "Автослежение выключено.";
     private bool _webViewInitialized;
     private bool _initializationStarted;
 
@@ -28,6 +55,15 @@ public partial class WebShellWindow : Window
     {
         InitializeComponent();
         _viewModel = new MainViewModel();
+        _viewModel.NotificationRaised += (message, kind) => Dispatcher.BeginInvoke(new Action(() => SendToast(message, kind)));
+        _viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.IsGlobalBusy) && _viewModel.IsGlobalBusy)
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+                {
+                    if (_viewModel.IsGlobalBusy && !string.IsNullOrWhiteSpace(_viewModel.StatusMessage)) SendToast(_viewModel.StatusMessage, "progress");
+                }));
+        };
         Title = $"HeroTweaker v{_viewModel.AppVersionDisplay}";
         DataContext = _viewModel;
         Loaded += async (_, _) =>
@@ -37,7 +73,13 @@ public partial class WebShellWindow : Window
             if (!string.IsNullOrWhiteSpace(updateError))
                 MessageBox.Show(updateError, "Обновление не завершено", MessageBoxButton.OK, MessageBoxImage.Warning);
         };
-        Closed += (_, _) => AppWebView.Dispose();
+        Closed += (_, _) =>
+        {
+            _benchmarkAutoTrackCts?.Cancel();
+            _benchmarkCaptureCts?.Cancel();
+            _webViewInitialized = false;
+            AppWebView.Dispose();
+        };
     }
 
     private string UiDirectory => Path.Combine(AppContext.BaseDirectory, "ui-dist");
@@ -145,6 +187,13 @@ public partial class WebShellWindow : Window
                         _viewModel.SelectedCategory = category;
                         if (category == "Бенчмарк")
                             await RefreshBenchmarkProcessesAsync();
+                        else if (category == "Приложения")
+                            await RefreshUwpPackagesAsync();
+                        else if (category == "Экспериментальное")
+                        {
+                            await RefreshExperimentalMouseControllersAsync();
+                            await RefreshBitLockerStatusAsync();
+                        }
                         else if (_viewModel.IsGpuAuditVisible)
                             await _viewModel.RefreshGpuAuditAsync();
                         SendSnapshot();
@@ -159,8 +208,15 @@ public partial class WebShellWindow : Window
                 case "action":
                     RunAction(ReadString(root, "command"));
                     break;
+                case "bitlockerRefresh":
+                    await RefreshBitLockerStatusAsync();
+                    SendSnapshot();
+                    break;
+                case "bitlockerAction":
+                    await RunBitLockerActionAsync(ReadString(root, "action"));
+                    break;
                 case "selectDrive":
-                    SelectDrive(ReadString(root, "path"));
+                    await SelectDriveAsync(ReadString(root, "path"));
                     break;
                 case "diskDrill":
                     DrillDisk(ReadString(root, "path"));
@@ -211,6 +267,25 @@ public partial class WebShellWindow : Window
                 case "tweakAction":
                     RunTweakAction(ReadString(root, "command"));
                     break;
+                case "experimentalMouseSelect":
+                    if (!_experimentalMouseBusy)
+                    {
+                        var mouseId = ReadString(root, "mouseId");
+                        if (_experimentalMouseControllers.Any(item => item.MouseInstanceId.Equals(mouseId, StringComparison.OrdinalIgnoreCase)))
+                            _selectedExperimentalMouseId = mouseId;
+                    }
+                    SendSnapshot();
+                    break;
+                case "experimentalMouseRefresh":
+                    if (!_experimentalMouseBusy)
+                    {
+                        await RefreshExperimentalMouseControllersAsync();
+                        SendSnapshot();
+                    }
+                    break;
+                case "experimentalMouseToggle":
+                    await ToggleExperimentalMousePriorityAsync(ReadBool(root, "enabled"));
+                    break;
                 case "selectAdapter":
                     SelectAdapter(ReadString(root, "id"));
                     break;
@@ -232,8 +307,22 @@ public partial class WebShellWindow : Window
                     _selectedBenchmarkProcessId = _benchmarkProcesses.Any(process => process.ProcessId == processId) ? processId : null;
                     SendSnapshot();
                     break;
+                case "benchmarkAutoSelect":
+                    await SelectForegroundBenchmarkProcessAsync();
+                    break;
+                case "benchmarkAutoTrack":
+                    ToggleBenchmarkAutoTrack();
+                    break;
                 case "benchmarkDuration":
                     _viewModel.BenchmarkDurationSeconds = (int)Math.Clamp(ReadDouble(root, "value"), 15, 600);
+                    SendSnapshot();
+                    break;
+                case "benchmarkRuns":
+                    _viewModel.BenchmarkRunCount = (int)Math.Clamp(ReadDouble(root, "value"), 1, 3);
+                    SendSnapshot();
+                    break;
+                case "benchmarkCancel":
+                    CancelBenchmarkCapture();
                     break;
                 case "benchmarkImport":
                     var importKind = ReadString(root, "kind");
@@ -241,7 +330,8 @@ public partial class WebShellWindow : Window
                         _viewModel.ImportBenchmarkCsvCommand.Execute(importKind);
                     break;
                 case "appsTab":
-                    _viewModel.AppsSubTabIndex = Math.Clamp((int)ReadDouble(root, "index"), 0, 2);
+                    _viewModel.AppsSubTabIndex = Math.Clamp((int)ReadDouble(root, "index"), 0, 3);
+                    if (_viewModel.AppsSubTabIndex == 3) await RefreshUwpPackagesAsync();
                     SendSnapshot();
                     break;
                 case "appsSearch":
@@ -250,6 +340,39 @@ public partial class WebShellWindow : Window
                     break;
                 case "appTarget":
                     SetAppTarget(ReadString(root, "kind"), ReadString(root, "id"), ReadBool(root, "value"));
+                    break;
+                case "uwpAction":
+                    await RunUwpActionAsync(ReadString(root, "packageName"), ReadString(root, "action"));
+                    break;
+                case "uwpCleanupScan":
+                    await ScanUwpResidualsAsync(ReadString(root, "packageName"));
+                    break;
+                case "uwpCleanupApply":
+                    await CleanUwpResidualsAsync(ReadString(root, "packageName"), ReadStringArray(root, "ids"));
+                    break;
+                case "uwpRefresh":
+                    await RefreshUwpPackagesAsync();
+                    SendSnapshot();
+                    break;
+                case "uwpStoreSearch":
+                    await SearchUwpStoreAsync(ReadString(root, "packageName"));
+                    SendSnapshot();
+                    break;
+                case "uwpStoreInstall":
+                    await InstallUwpStoreAsync(ReadString(root, "productId"));
+                    SendSnapshot();
+                    break;
+                case "repairApply":
+                    await _viewModel.ApplyCompatibilityRepairAsync(ReadString(root, "profileId"));
+                    SendSnapshot();
+                    break;
+                case "storeRestore":
+                    await RunStoreRestoreAsync();
+                    SendSnapshot();
+                    break;
+                case "storeCacheReset":
+                    UwpPackageService.ResetMicrosoftStoreCache();
+                    SendToast("Запущен штатный сброс кэша Microsoft Store. Дождись, пока Store откроется.", "success");
                     break;
                 case "startupTarget":
                     SetStartupTarget(ReadString(root, "id"), ReadBool(root, "value"));
@@ -439,6 +562,42 @@ public partial class WebShellWindow : Window
                 reboot = item.RebootText,
                 expanded = item.IsExpanded,
             }).ToArray() : Array.Empty<object>(),
+            bitlocker = _viewModel.SelectedCategory == "Экспериментальное" ? new
+            {
+                isBusy = _bitLockerBusy,
+                isLoading = _bitLockerStatus == null && !_bitLockerBusy,
+                error = _bitLockerStatus?.Error ?? string.Empty,
+                mountPoint = _bitLockerStatus?.MountPoint ?? string.Empty,
+                volumeStatus = _bitLockerStatus?.VolumeStatus ?? string.Empty,
+                protectionStatus = _bitLockerStatus?.ProtectionStatus ?? string.Empty,
+                encryptionMethod = _bitLockerStatus?.EncryptionMethod ?? string.Empty,
+                encryptionPercentage = _bitLockerStatus?.EncryptionPercentage ?? 0,
+                isEncrypted = _bitLockerStatus?.IsEncrypted ?? false,
+                isProtectionOn = _bitLockerStatus?.IsProtectionOn ?? false,
+                isDecryptionInProgress = (_bitLockerStatus?.HasDecryptionInProgress ?? false) || _bitLockerMonitoringStarted,
+                moduleAvailable = _bitLockerStatus?.ModuleAvailable ?? false,
+                featureState = _bitLockerStatus?.FeatureState ?? string.Empty,
+                isFeatureRemoved = _bitLockerStatus?.IsFeatureRemoved ?? false,
+                isRemovalPending = _bitLockerStatus?.IsRemovalPending ?? false,
+                hasEncryptedVolumes = _bitLockerStatus?.HasEncryptedVolumes ?? false,
+                hasDecryptionInProgress = _bitLockerStatus?.HasDecryptionInProgress ?? false,
+                hasUnsupportedProtectedVolumes = _bitLockerStatus?.HasUnsupportedProtectedVolumes ?? false,
+                isRemoving = _bitLockerMonitoringStarted,
+                volumes = _bitLockerStatus == null ? Array.Empty<object>() : _bitLockerStatus.Volumes.Select(volume => (object)new
+                {
+                    mountPoint = volume.MountPoint,
+                    volumeType = volume.VolumeType,
+                    volumeStatus = volume.VolumeStatus,
+                    protectionStatus = volume.ProtectionStatus,
+                    encryptionMethod = volume.EncryptionMethod,
+                    encryptionPercentage = volume.EncryptionPercentage,
+                    isEncrypted = volume.IsEncrypted,
+                    isProtectionOn = volume.IsProtectionOn,
+                    isDecryptionInProgress = volume.IsDecryptionInProgress,
+                    isFixedVolume = volume.IsFixedVolume,
+                    hasProtectionOrEncryption = volume.HasProtectionOrEncryption,
+                }).ToArray(),
+            } : null,
             applications = _viewModel.SelectedCategory == "Приложения" ? new
             {
                 tab = _viewModel.AppsSubTabIndex,
@@ -474,6 +633,65 @@ public partial class WebShellWindow : Window
                 selectedUninstallCount = _viewModel.SelectedUninstallCount,
                 selectedLeftoverCount = _viewModel.SelectedLeftoverCount,
                 hasLeftovers = _viewModel.HasAppLeftovers,
+                uwp = _uwpPackages.Select(item => new
+                {
+                    name = item.Name,
+                    packageFullName = item.PackageFullName,
+                    publisher = item.Publisher,
+                    version = item.Version,
+                    status = item.Status,
+                    isInstalled = item.IsInstalledForCurrentUser,
+                    isProvisioned = item.IsProvisioned,
+                    isSystemComponent = item.IsSystemComponent,
+                    canInstall = item.CanInstall,
+                    canRemove = item.CanRemove,
+                    canSearchStore = item.CanSearchStore,
+                }).ToArray(),
+                uwpResiduePackageName = _uwpResiduePackageName,
+                uwpResidues = _uwpResidues.Select(item => new { id = item.Id, packageName = item.PackageName, path = item.Path, kind = item.Kind, description = item.Description }).ToArray(),
+                storeCandidates = _storeCandidates.Select(item => new { name = item.Name, id = item.Id, version = item.Version }).ToArray(),
+                storeSearchBusy = _storeSearchBusy,
+                storeInstallBusy = _storeInstallBusy,
+                uwpBusy = _uwpBusy,
+            } : null,
+            repair = _viewModel.SelectedCategory == "Починка" ? new
+            {
+                profiles = _viewModel.GetCompatibilityRepairProfiles().Select(item => new
+                {
+                    id = item.Id,
+                    name = item.Name,
+                    description = item.Description,
+                    requiresRestart = item.RequiresRestart,
+                    changes = item.Changes.Select(change => new
+                    {
+                        id = change.Id,
+                        name = change.Name,
+                        currentState = change.CurrentState,
+                        targetState = change.TargetState,
+                        reboot = change.Reboot,
+                        reason = change.Reason,
+                    }).ToArray(),
+                }).ToArray(),
+                isBusy = _viewModel.IsGlobalBusy,
+            } : null,
+            experimental = _viewModel.SelectedCategory == "Экспериментальное" ? new
+            {
+                isBusy = _experimentalMouseBusy,
+                selectedMouseId = _selectedExperimentalMouseId,
+                mice = _experimentalMouseControllers.Select(item => new
+                {
+                    mouseId = item.MouseInstanceId,
+                    mouseName = item.MouseName,
+                    controllerId = item.ControllerInstanceId,
+                    controllerName = item.ControllerName,
+                    msiSupported = item.MsiSupported,
+                    msiStatus = item.MsiSupported switch { 1 => "MSI включён", 0 => "MSI выключен", _ => "MSI не задан" },
+                    devicePriority = item.DevicePriority,
+                    priorityText = HardwareLatencyService.FormatPriority(item.DevicePriority),
+                    rollbackTransactionId = item.RollbackTransactionId,
+                    isHighPriority = item.DevicePriority == 3,
+                    canToggle = item.DevicePriority != 3 || !string.IsNullOrWhiteSpace(item.RollbackTransactionId),
+                }).ToArray(),
             } : null,
             startup = _viewModel.SelectedCategory == "Автозагрузка" ? new
             {
@@ -607,12 +825,18 @@ public partial class WebShellWindow : Window
             } : null,
             benchmark = _viewModel.SelectedCategory == "Бенчмарк" ? new
             {
-                status = _viewModel.BenchmarkStatus,
+                status = _benchmarkAutoTracking && !_viewModel.IsBenchmarkCapturing ? _benchmarkAutoStatus : _viewModel.BenchmarkStatus,
                 isCapturing = _viewModel.IsBenchmarkCapturing,
+                isAutoTracking = _benchmarkAutoTracking,
+                isSelectingForeground = _benchmarkSelectingForeground,
+                autoStatus = _benchmarkAutoStatus,
+                autoResult = _viewModel.BenchmarkAutoResult,
                 duration = _viewModel.BenchmarkDurationSeconds,
+                runs = _viewModel.BenchmarkRunCount,
                 hasComparison = _viewModel.HasBenchmarkComparison,
                 averageDelta = _viewModel.BenchmarkAverageFpsDelta,
                 telemetryComparison = _viewModel.BenchmarkTelemetryComparisonText,
+                comparisonWarnings = _viewModel.BenchmarkComparisonWarnings,
                 baseline = _viewModel.BenchmarkBaseline,
                 after = _viewModel.BenchmarkAfter,
                 processes = _benchmarkProcesses.Select(item => new
@@ -624,6 +848,20 @@ public partial class WebShellWindow : Window
                     workingSetMb = item.WorkingSetMb,
                 }).ToArray(),
                 selectedProcessId = _selectedBenchmarkProcessId,
+                liveSamples = _benchmarkLiveSamples.TakeLast(90).Select(item => new
+                {
+                    timestamp = item.TimestampLocal,
+                    gameCpu = item.GameCpuPercent,
+                    gameRam = item.GameWorkingSetMb,
+                    systemCpu = item.SystemCpuPercent,
+                    systemRam = item.SystemUsedMemoryGb,
+                    systemMemoryPercent = item.SystemMemoryPercent,
+                    gameGpu = item.GameGpuEnginePercent,
+                    gpuTemperature = item.GpuTemperatureC,
+                    gpuSensorStatus = item.GpuSensorStatus,
+                }).ToArray(),
+                liveSampleCount = _benchmarkLiveSamples.Count,
+                gpuSensorStatus = _benchmarkLiveSamples.LastOrDefault()?.GpuSensorStatus ?? "Ожидание первого среза датчиков.",
             } : null,
             driveStatus = _viewModel.DriveInventoryStatus,
             status = _viewModel.StatusMessage,
@@ -632,10 +870,35 @@ public partial class WebShellWindow : Window
         AppWebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "snapshot", payload = snapshot }));
     }
 
-    private void SendToast(string message)
+    private void SendDiskProgress()
+    {
+        if (!_webViewInitialized) return;
+        var patch = new
+        {
+            type = "diskProgress",
+            payload = new
+            {
+                disk = new
+                {
+                    path = _viewModel.CurrentDiskPath,
+                    tab = _viewModel.DiskSubTabIndex,
+                    title = _viewModel.CurrentDiskFolderName,
+                    total = _viewModel.CurrentDiskTotalFormatted,
+                    isScanning = _viewModel.IsDiskScanning,
+                    canGoUp = _viewModel.CanGoUpDisk,
+                    slices = Array.Empty<object>(),
+                    items = Array.Empty<object>(),
+                    breadcrumbs = _viewModel.Breadcrumbs.Select(item => new { name = item.Title, path = item.FullPath }).ToArray(),
+                }
+            }
+        };
+        AppWebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(patch));
+    }
+
+    private void SendToast(string message, string kind = "info")
     {
         if (_webViewInitialized)
-            AppWebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "toast", message }));
+            AppWebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "toast", id = Interlocked.Increment(ref _toastSequence), message, kind, duration = 5000 }));
     }
 
     private void RunAction(string command)
@@ -645,6 +908,7 @@ public partial class WebShellWindow : Window
             case "analyzeSystem": _ = _viewModel.RecalculateHealthScoreAsync(); break;
             case "applyRecommendations": Execute(_viewModel.ApplyAllRecommendationsCommand); break;
             case "createRestorePoint": Execute(_viewModel.CreateRestorePointCommand); break;
+            case "rebootSafeMode": _ = RestartIntoSafeModeAsync(); break;
             case "cleanTemp": Execute(_viewModel.CleanTempCommand); break;
             case "cleanTempAndRam": Execute(_viewModel.CleanTempAndRamCommand); break;
             case "sfcScan": Execute(_viewModel.RunSfcScanCommand); break;
@@ -653,18 +917,167 @@ public partial class WebShellWindow : Window
         }
     }
 
-    private void SelectDrive(string path)
+    private async Task RestartIntoSafeModeAsync()
     {
-        var drive = _viewModel.AvailableDrives.FirstOrDefault(d => string.Equals(d.RootPath, path, StringComparison.OrdinalIgnoreCase));
-        if (drive != null && _viewModel.SelectDriveCommand.CanExecute(path))
-            _viewModel.SelectDriveCommand.Execute(path);
+        if (_safeModeBusy) return;
+        _safeModeBusy = true;
+        try
+        {
+            var answer = MessageBox.Show(
+                "HeroTweaker настроит одноразовую загрузку в безопасном режиме без сети. Следующий запуск вернётся в обычный режим.\n\nВ безопасном режиме может потребоваться пароль Windows вместо PIN. Если включено шифрование BitLocker/устройства, заранее проверь доступность ключа восстановления: изменение конфигурации загрузки иногда вызывает его запрос. Сохрани открытые документы перед перезагрузкой.",
+                "Перезагрузка в безопасный режим", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+
+            SendToast("Настраиваю одноразовую загрузку в безопасный режим…", "progress");
+            try
+            {
+                await SafeModeBootService.RestartIntoSafeModeAsync();
+            }
+            catch (Exception ex)
+            {
+                SendToast($"Не удалось запланировать безопасный режим: {ex.Message}", "error");
+                MessageBox.Show(ex.Message, "Не удалось включить безопасный режим", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        finally
+        {
+            _safeModeBusy = false;
+        }
     }
 
-    private void DrillDisk(string path)
+    private async Task RefreshBitLockerStatusAsync()
+    {
+        if (_bitLockerRefreshing) return;
+        _bitLockerRefreshing = true;
+        try
+        {
+            try { _bitLockerStatus = await BitLockerService.GetOsVolumeStatusAsync(); }
+            catch (Exception ex) { _bitLockerStatus = new BitLockerStatusModel { Error = ex.Message }; }
+            if (_bitLockerMonitoringStarted && _bitLockerStatus is { } status)
+            {
+                if (status.IsFeatureRemoved || status.IsRemovalPending)
+                    _bitLockerMonitoringStarted = false;
+                else if (DateTime.UtcNow - _bitLockerMonitoringStartedAt > TimeSpan.FromSeconds(30))
+                    _bitLockerMonitoringStarted = false;
+            }
+        }
+        finally
+        {
+            _bitLockerRefreshing = false;
+        }
+    }
+
+    private async Task RunBitLockerActionAsync(string action)
+    {
+        if (_bitLockerBusy || action != "fullRemove") return;
+
+        await RefreshBitLockerStatusAsync();
+        var status = _bitLockerStatus;
+        if (status == null)
+        {
+            SendToast("Не удалось получить состояние BitLocker.", "error");
+            SendSnapshot();
+            return;
+        }
+        if (!string.IsNullOrWhiteSpace(status.Error))
+        {
+            SendToast($"BitLocker недоступен: {status.Error}", "error");
+            SendSnapshot();
+            return;
+        }
+        if (status.IsFeatureRemoved)
+        {
+            SendToast("Компонент BitLocker уже удалён из Windows.", "info");
+            SendSnapshot();
+            return;
+        }
+        if (status.IsRemovalPending)
+        {
+            SendToast("Удаление компонента BitLocker уже запланировано. Перезагрузите Windows.", "warning");
+            SendSnapshot();
+            return;
+        }
+        if (!status.ModuleAvailable)
+        {
+            SendToast("Компонент BitLocker не установлен или недоступен в этой редакции Windows.", "warning");
+            SendSnapshot();
+            return;
+        }
+        if (status.HasUnsupportedProtectedVolumes)
+        {
+            var blocked = string.Join(", ", status.Volumes
+                .Where(volume => !volume.IsFixedVolume && volume.HasProtectionOrEncryption)
+                .Select(volume => $"{volume.MountPoint} ({volume.VolumeType})"));
+            SendToast($"Удаление BitLocker остановлено: защищённые тома других типов — {blocked}. Расшифруйте их вручную и отключите съёмные диски.", "warning");
+            SendSnapshot();
+            return;
+        }
+        if (status.HasDecryptionInProgress || _bitLockerMonitoringStarted)
+        {
+            SendToast("Расшифровка или удаление BitLocker уже выполняются. Дождитесь завершения в окне PowerShell.", "info");
+            SendSnapshot();
+            return;
+        }
+
+        var fixedVolumes = status.Volumes
+            .Where(volume => volume.IsFixedVolume)
+            .Select(volume => volume.MountPoint)
+            .Where(mountPoint => !string.IsNullOrWhiteSpace(mountPoint))
+            .ToArray();
+        var volumesLabel = fixedVolumes.Length > 0 ? string.Join(", ", fixedVolumes) : "все фиксированные тома";
+        var answer = MessageBox.Show(
+            $"Полностью удалить BitLocker из Windows?\n\nБудут расшифрованы все фиксированные тома ({volumesLabel}), затем компонент BitLocker будет удалён из Windows. Это может занять много времени; подключите ПК к питанию и не выключайте его. После расшифровки данные останутся без защиты BitLocker и будут доступны при физическом доступе к компьютеру.\n\nTPM, загрузчик и пользовательские файлы не изменяются. Если Windows запланирует удаление компонента, потребуется перезагрузка. Ход выполнения откроется в отдельном окне PowerShell.",
+            "Полное удаление BitLocker", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+
+        _bitLockerBusy = true;
+        SendSnapshot();
+        try
+        {
+            await BitLockerService.LaunchFullRemovalConsoleAsync();
+            _bitLockerMonitoringStarted = true;
+            _bitLockerMonitoringStartedAt = DateTime.UtcNow;
+            await RefreshBitLockerStatusAsync();
+            SendToast("Окно PowerShell открыто. Там выполняется расшифровка фиксированных томов и удаление компонента BitLocker.", "progress");
+        }
+        catch (Exception ex)
+        {
+            await RefreshBitLockerStatusAsync();
+            SendToast($"Не удалось запустить полное удаление BitLocker: {ex.Message}", "error");
+        }
+        finally
+        {
+            _bitLockerBusy = false;
+            SendSnapshot();
+        }
+    }
+
+    private async Task SelectDriveAsync(string path)
+    {
+        var drive = _viewModel.AvailableDrives.FirstOrDefault(d => string.Equals(d.RootPath, path, StringComparison.OrdinalIgnoreCase));
+        if (drive == null) return;
+
+        _viewModel.SelectedCategory = "Диск";
+        _viewModel.DiskSubTabIndex = 0;
+        var navigation = _viewModel.NavigateDiskToPathAsync(drive.RootPath);
+        SendDiskProgress();
+        await navigation;
+        SendSnapshot();
+    }
+
+    private async void DrillDisk(string path)
     {
         var item = _viewModel.Level1ListItems.FirstOrDefault(d => string.Equals(d.FullPath, path, StringComparison.OrdinalIgnoreCase));
-        if (item != null && _viewModel.DrillDownDiskCommand.CanExecute(item))
-            _viewModel.DrillDownDiskCommand.Execute(item);
+        if (item == null || !item.IsFolder || string.IsNullOrWhiteSpace(item.FullPath)) return;
+
+        try
+        {
+            var navigation = _viewModel.NavigateDiskToPathAsync(item.FullPath);
+            SendDiskProgress();
+            await navigation;
+            SendSnapshot();
+        }
+        catch (Exception ex) { SendToast($"Не удалось открыть папку: {ex.Message}"); }
     }
 
     private void RunDiskItemAction(string action, string path)
@@ -698,8 +1111,12 @@ public partial class WebShellWindow : Window
         try
         {
             var fullPath = Path.GetFullPath(path);
-            if (_viewModel.Breadcrumbs.Any(b => string.Equals(b.FullPath, fullPath, StringComparison.OrdinalIgnoreCase)) && Directory.Exists(fullPath))
-                await _viewModel.NavigateDiskToPathAsync(fullPath);
+            if (!_viewModel.Breadcrumbs.Any(b => string.Equals(b.FullPath, fullPath, StringComparison.OrdinalIgnoreCase))) return;
+
+            var navigation = _viewModel.NavigateDiskToPathAsync(fullPath);
+            SendDiskProgress();
+            await navigation;
+            SendSnapshot();
         }
         catch (Exception ex) { SendToast($"Не удалось открыть папку: {ex.Message}"); }
     }
@@ -766,7 +1183,10 @@ public partial class WebShellWindow : Window
         var tweak = _viewModel.FilteredTweaks.Cast<TweakViewModel>().FirstOrDefault(item => item.Id == id);
         if (tweak != null && !_viewModel.IsGlobalBusy)
         {
+            var previousTarget = tweak.TargetState;
             tweak.TargetState = value;
+            if (previousTarget != value)
+                SendToast($"{tweak.Name}: изменение добавлено в очередь. Нажми «Применить», чтобы записать его в Windows.", "progress");
             SendSnapshot();
         }
     }
@@ -895,11 +1315,497 @@ public partial class WebShellWindow : Window
 
     private async Task CaptureBenchmarkAsync(string kind, int processId)
     {
-        if (kind is not ("baseline" or "after") || processId <= 0 || _viewModel.IsBenchmarkCapturing) return;
-        var captureTask = _viewModel.CaptureBenchmarkAsync(new BenchmarkCaptureRequest(kind, processId));
+        if (kind is not ("baseline" or "after") || processId <= 0 || _viewModel.IsBenchmarkCapturing || _benchmarkAutoTracking) return;
+        _benchmarkLiveSamples.Clear();
+        var progress = new Progress<BenchmarkTelemetrySample>(sample =>
+        {
+            _benchmarkLiveSamples.Add(sample);
+            if (_benchmarkLiveSamples.Count > 120) _benchmarkLiveSamples.RemoveAt(0);
+            SendSnapshot();
+        });
+        _benchmarkCaptureCts = new CancellationTokenSource();
+        try
+        {
+            var captureTask = _viewModel.CaptureBenchmarkAsync(new BenchmarkCaptureRequest(kind, processId), progress, _benchmarkCaptureCts.Token);
+            SendSnapshot();
+            await captureTask;
+        }
+        finally
+        {
+            _benchmarkCaptureCts?.Dispose();
+            _benchmarkCaptureCts = null;
+            SendSnapshot();
+        }
+    }
+
+    private void CancelBenchmarkCapture()
+    {
+        if (_benchmarkAutoTracking) return;
+        _benchmarkCaptureCts?.Cancel();
         SendSnapshot();
-        await captureTask;
+    }
+
+    private void ToggleBenchmarkAutoTrack()
+    {
+        if (_benchmarkAutoTrackCts != null)
+        {
+            _benchmarkAutoTrackCts.Cancel();
+            _benchmarkAutoStatus = "Останавливаю запись и монитор…";
+            SendSnapshot();
+            return;
+        }
+
+        _benchmarkAutoTrackCts = new CancellationTokenSource();
+        _benchmarkAutoTracking = true;
+        _benchmarkAutoStatus = "Переключитесь в игру. Автомонитор начнёт захват активного окна и не зависит от папки установки игры.";
         SendSnapshot();
+        _ = MonitorForegroundGamesAsync(_benchmarkAutoTrackCts);
+    }
+
+    private async Task SelectForegroundBenchmarkProcessAsync()
+    {
+        if (_benchmarkSelectingForeground || _benchmarkAutoTracking || _viewModel.IsBenchmarkCapturing) return;
+        _benchmarkSelectingForeground = true;
+        SendToast("Переключись в игру в течение 20 секунд — я подхвачу активное окно.", "progress");
+        SendSnapshot();
+        try
+        {
+            for (var attempt = 0; attempt < 40; attempt++)
+            {
+                await Task.Delay(500);
+                var processId = await Task.Run(FrameTimeBenchmarkService.GetForegroundProcessId);
+                if (!processId.HasValue) continue;
+                var process = await Task.Run(() => FrameTimeBenchmarkService.GetRunningProcess(processId.Value));
+                if (process == null || !IsAutoTrackCandidate(process)) continue;
+                _selectedBenchmarkProcessId = process.ProcessId;
+                AddBenchmarkProcess(process);
+                SendToast($"Цель захвата выбрана: {process.Name} · PID {process.ProcessId}.", "success");
+                SendSnapshot();
+                return;
+            }
+            SendToast("Активное окно не обнаружено. Запусти игру и повтори выбор.", "warning");
+        }
+        finally
+        {
+            _benchmarkSelectingForeground = false;
+            SendSnapshot();
+        }
+    }
+
+    private async Task MonitorForegroundGamesAsync(CancellationTokenSource source)
+    {
+        var token = source.Token;
+        int? candidatePid = null;
+        var stablePolls = 0;
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                var processId = await Task.Run(FrameTimeBenchmarkService.GetForegroundProcessId, token);
+                var game = processId.HasValue
+                    ? await Task.Run(() => FrameTimeBenchmarkService.GetRunningProcess(processId.Value), token)
+                    : null;
+                if (game == null || !IsAutoTrackCandidate(game))
+                {
+                    candidatePid = null;
+                    stablePolls = 0;
+                    _benchmarkAutoStatus = "Ожидаю активное окно игры. Поддерживаются любые папки и лаунчеры; переключись из HeroTweaker в игру.";
+                    SendSnapshot();
+                    await Task.Delay(1200, token);
+                    continue;
+                }
+
+                if (candidatePid != game.ProcessId)
+                {
+                    candidatePid = game.ProcessId;
+                    stablePolls = 1;
+                    _benchmarkAutoStatus = $"Обнаружено активное окно {game.Name}. Проверяю, что фокус стабилен…";
+                    SendSnapshot();
+                    await Task.Delay(1200, token);
+                    continue;
+                }
+                stablePolls++;
+                if (stablePolls < 4)
+                {
+                    _benchmarkAutoStatus = $"Обнаружено активное окно {game.Name}. Проверяю, что фокус стабилен ({stablePolls} из 4)…";
+                    SendSnapshot();
+                    await Task.Delay(1200, token);
+                    continue;
+                }
+
+                AddBenchmarkProcess(game);
+                _selectedBenchmarkProcessId = game.ProcessId;
+                _benchmarkLiveSamples.Clear();
+                _benchmarkAutoStatus = $"Захват активного окна: {game.Name} · PID {game.ProcessId}. Графики обновляются раз в секунду.";
+                SendSnapshot();
+                var progress = CreateBenchmarkProgress(clearSamples: false);
+                _benchmarkAutoFocusLost = false;
+                using (var captureCts = CancellationTokenSource.CreateLinkedTokenSource(token))
+                {
+                    var focusMonitor = MonitorFocusDuringCaptureAsync(game.ProcessId, captureCts);
+                    try
+                    {
+                        await _viewModel.CaptureBenchmarkAsync(new BenchmarkCaptureRequest("auto", game.ProcessId), progress, captureCts.Token);
+                    }
+                    finally
+                    {
+                        captureCts.Cancel();
+                        try { await focusMonitor; } catch (OperationCanceledException) { }
+                    }
+                }
+                if (_benchmarkAutoFocusLost)
+                {
+                    _benchmarkAutoStatus = "Захват остановлен: окно игры потеряло фокус. Вернитесь в игру для продолжения.";
+                    SendSnapshot();
+                    break;
+                }
+                if (_viewModel.BenchmarkStatus.Contains("ETW-захват", StringComparison.OrdinalIgnoreCase) ||
+                    _viewModel.BenchmarkStatus.Contains("Performance Log Users", StringComparison.OrdinalIgnoreCase))
+                {
+                    _benchmarkAutoStatus = _viewModel.BenchmarkStatus;
+                    break;
+                }
+                if (_viewModel.BenchmarkStatus.StartsWith("Захват не выполнен:", StringComparison.OrdinalIgnoreCase))
+                {
+                    _benchmarkAutoStatus = _viewModel.BenchmarkStatus;
+                    SendSnapshot();
+                    break;
+                }
+                SendSnapshot();
+                if (!token.IsCancellationRequested)
+                {
+                    _benchmarkAutoStatus = _viewModel.BenchmarkStatus;
+                    SendSnapshot();
+                    candidatePid = null;
+                    stablePolls = 0;
+                    await Task.Delay(1400, token);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            _benchmarkAutoStatus = $"Автоотслеживание прервано: {ex.Message}";
+            MessageBox.Show(ex.Message, "Автоотслеживание игры", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _benchmarkAutoTracking = false;
+            _benchmarkAutoTrackCts = null;
+            source.Dispose();
+            if (string.IsNullOrEmpty(_benchmarkAutoStatus) || _benchmarkAutoStatus.StartsWith("Останавливаю", StringComparison.Ordinal))
+                _benchmarkAutoStatus = "Автоотслеживание остановлено.";
+            SendSnapshot();
+        }
+    }
+
+    private IProgress<BenchmarkTelemetrySample> CreateBenchmarkProgress(bool clearSamples)
+    {
+        if (clearSamples) _benchmarkLiveSamples.Clear();
+        return new Progress<BenchmarkTelemetrySample>(sample =>
+        {
+            _benchmarkLiveSamples.Add(sample);
+            if (_benchmarkLiveSamples.Count > 120) _benchmarkLiveSamples.RemoveAt(0);
+            SendSnapshot();
+        });
+    }
+
+    private async Task MonitorFocusDuringCaptureAsync(int targetProcessId, CancellationTokenSource captureCts)
+    {
+        int missedPolls = 0;
+        try
+        {
+            while (!captureCts.IsCancellationRequested)
+            {
+                await Task.Delay(500, captureCts.Token);
+                int? foregroundPid = await Task.Run(FrameTimeBenchmarkService.GetForegroundProcessId, captureCts.Token);
+                if (foregroundPid == targetProcessId)
+                {
+                    missedPolls = 0;
+                    continue;
+                }
+                missedPolls++;
+                if (missedPolls >= 3)
+                {
+                    _benchmarkAutoFocusLost = true;
+                    captureCts.Cancel();
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private static bool IsAutoTrackCandidate(BenchmarkRunningProcess process)
+    {
+        string[] excluded =
+        [
+            "herotweaker", "explorer", "searchhost", "startmenuexperiencehost", "shellexperiencehost",
+            "applicationframehost", "textinputhost", "lockapp", "dwm",
+            "chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "yandex", "browser",
+            "discord", "telegram", "steam", "steamwebhelper", "epicgameslauncher", "battle.net",
+            "riotclientservices", "origin", "eaapp", "ea", "updater", "windowsterminal", "cmd",
+            "powershell", "code", "devenv", "notepad"
+        ];
+        return !excluded.Contains(process.Name, StringComparer.OrdinalIgnoreCase) &&
+               !string.IsNullOrWhiteSpace(process.ExecutablePath) && process.ProcessId > 4;
+    }
+
+    private void AddBenchmarkProcess(BenchmarkRunningProcess process)
+    {
+        _benchmarkProcesses = _benchmarkProcesses.Where(item => item.ProcessId != process.ProcessId)
+            .OrderByDescending(item => item.WorkingSetMb).Take(79).Append(process)
+            .OrderByDescending(item => item.WorkingSetMb).ToArray();
+    }
+
+    private async Task RefreshUwpPackagesAsync()
+    {
+        try
+        {
+            _uwpPackages = await UwpPackageService.GetPackagesAsync();
+        }
+        catch (Exception ex)
+        {
+            _uwpPackages = Array.Empty<UwpPackageModel>();
+            SendToast($"Не удалось получить список UWP: {ex.Message}", "error");
+        }
+    }
+
+    private async Task RunUwpActionAsync(string packageName, string action)
+    {
+        if (_uwpBusy || _storeInstallBusy) return;
+        var package = _uwpPackages.FirstOrDefault(item => string.Equals(item.Name, packageName, StringComparison.OrdinalIgnoreCase));
+        if (package == null || action is not ("install" or "remove")) return;
+        var install = action == "install";
+        _uwpBusy = true;
+        SendSnapshot();
+        try
+        {
+            await UwpPackageService.ApplyAsync(package, install);
+            if (!install)
+            {
+                _uwpResidueSource = package;
+                _uwpResiduePackageName = package.Name;
+                _uwpResidues = await UwpPackageService.FindResidualsAsync(package);
+            }
+            await RefreshUwpPackagesAsync();
+            SendToast(install ? $"Установлено: {package.Name}" : _uwpResidues.Count > 0 ? $"Пакет удалён. Найдено остатков: {_uwpResidues.Count}; проверь список перед очисткой." : $"Пакет удалён; связанных остатков не найдено: {package.Name}", "success");
+        }
+        catch (Exception ex)
+        {
+            if (!install)
+            {
+                await RefreshUwpPackagesAsync();
+                var stillInstalled = _uwpPackages.Any(item =>
+                    item.Name.Equals(package.Name, StringComparison.OrdinalIgnoreCase) && item.IsInstalledForCurrentUser);
+                if (!stillInstalled)
+                {
+                    _uwpResidueSource = package;
+                    _uwpResiduePackageName = package.Name;
+                    try { _uwpResidues = await UwpPackageService.FindResidualsAsync(package); }
+                    catch { _uwpResidues = Array.Empty<UwpResidueModel>(); }
+                    SendToast($"Пакет удалён не полностью: {ex.Message} Проверь список и найденные остатки.", "warning");
+                }
+                else
+                {
+                    SendToast($"Не удалось удалить UWP: {ex.Message}", "error");
+                }
+            }
+            else
+            {
+                await RefreshUwpPackagesAsync();
+                SendToast($"Не удалось установить UWP: {ex.Message}", "error");
+            }
+        }
+        finally
+        {
+            _uwpBusy = false;
+            SendSnapshot();
+        }
+    }
+
+    private async Task ScanUwpResidualsAsync(string packageName)
+    {
+        if (_uwpBusy || _storeInstallBusy) return;
+        var package = _uwpResidueSource?.Name.Equals(packageName, StringComparison.OrdinalIgnoreCase) == true
+            ? _uwpResidueSource
+            : _uwpPackages.FirstOrDefault(item => string.Equals(item.Name, packageName, StringComparison.OrdinalIgnoreCase));
+        if (package == null) { SendToast("Пакет не найден в текущем списке.", "warning"); return; }
+        _uwpBusy = true;
+        SendSnapshot();
+        try
+        {
+            _uwpResiduePackageName = package.Name;
+            _uwpResidues = await UwpPackageService.FindResidualsAsync(package);
+            SendToast(_uwpResidues.Count == 0 ? "Точных остатков приложения не найдено." : $"Найдено точных остатков: {_uwpResidues.Count}. Проверь список перед очисткой.", _uwpResidues.Count == 0 ? "success" : "progress");
+        }
+        catch (Exception ex)
+        {
+            SendToast($"Не удалось просканировать остатки UWP: {ex.Message}", "error");
+        }
+        finally
+        {
+            _uwpBusy = false;
+            SendSnapshot();
+        }
+    }
+
+    private async Task CleanUwpResidualsAsync(string packageName, IReadOnlyList<string> ids)
+    {
+        if (_uwpBusy || _storeInstallBusy) return;
+        var package = _uwpResidueSource?.Name.Equals(packageName, StringComparison.OrdinalIgnoreCase) == true ? _uwpResidueSource : null;
+        if (package == null || !string.Equals(_uwpResiduePackageName, packageName, StringComparison.OrdinalIgnoreCase) || ids.Count == 0) return;
+        _uwpBusy = true;
+        SendSnapshot();
+        try
+        {
+            var result = await UwpPackageService.RemoveResidualsAsync(package, ids);
+            string? scanError = null;
+            try { _uwpResidues = await UwpPackageService.FindResidualsAsync(package); }
+            catch (Exception ex) { scanError = ex.Message; }
+            if (scanError != null)
+            {
+                SendToast($"Удалено объектов: {result.Removed}, но обновить список остатков не удалось: {scanError}", "warning");
+            }
+            else if (result.Errors.Count == 0)
+            {
+                SendToast($"Очищено объектов: {result.Removed}. Осталось: {_uwpResidues.Count}.", "success");
+            }
+            else if (result.Removed > 0)
+            {
+                SendToast($"Очищено объектов: {result.Removed}. Осталось: {_uwpResidues.Count}. Не удалось удалить: {result.Errors[0]}", "warning");
+            }
+            else
+            {
+                SendToast($"Не удалось удалить выбранные остатки: {result.Errors[0]}", "error");
+            }
+        }
+        catch (Exception ex) { SendToast($"Не удалось удалить остатки: {ex.Message}", "error"); }
+        finally
+        {
+            _uwpBusy = false;
+            SendSnapshot();
+        }
+    }
+
+    private async Task SearchUwpStoreAsync(string packageName)
+    {
+        if (_storeSearchBusy || _storeInstallBusy || _uwpBusy) return;
+        var package = _uwpPackages.FirstOrDefault(item => string.Equals(item.Name, packageName, StringComparison.OrdinalIgnoreCase));
+        if (package is { CanSearchStore: false }) return;
+        _storeSearchBusy = true;
+        _storeCandidates = Array.Empty<UwpPackageService.StoreCandidate>();
+        var query = package != null
+            ? package.Name.Replace("Microsoft.", "", StringComparison.OrdinalIgnoreCase).Replace('.', ' ')
+            : packageName.Trim();
+        if (string.IsNullOrWhiteSpace(query)) { _storeSearchBusy = false; return; }
+        SendSnapshot();
+        SendToast($"Ищу «{query}» в официальном каталоге Microsoft Store…", "progress");
+        try
+        {
+            _storeCandidates = await UwpPackageService.SearchMicrosoftStoreAsync(query);
+            SendToast(_storeCandidates.Count == 0 ? "В официальном Microsoft Store совпадений не найдено." : $"Найдено вариантов Microsoft Store: {_storeCandidates.Count}. Выбери точное приложение.", _storeCandidates.Count == 0 ? "warning" : "success");
+        }
+        catch (Exception ex) { SendToast($"Поиск в Microsoft Store недоступен: {ex.Message}", "error"); }
+        finally { _storeSearchBusy = false; }
+    }
+
+    private async Task InstallUwpStoreAsync(string productId)
+    {
+        if (_storeInstallBusy || _uwpBusy) return;
+        var candidate = _storeCandidates.FirstOrDefault(item => string.Equals(item.Id, productId, StringComparison.OrdinalIgnoreCase));
+        if (candidate == null) return;
+        _storeInstallBusy = true;
+        SendSnapshot();
+        SendToast($"Устанавливаю {candidate.Name} из Microsoft Store…", "progress");
+        try
+        {
+            await UwpPackageService.InstallFromMicrosoftStoreAsync(candidate.Id);
+            await RefreshUwpPackagesAsync();
+            SendToast($"Запрос на установку {candidate.Name} через Microsoft Store завершён.", "success");
+        }
+        catch (Exception ex) { SendToast($"Не удалось установить из Store: {ex.Message}", "error"); }
+        finally
+        {
+            _storeInstallBusy = false;
+            SendSnapshot();
+        }
+    }
+
+    private async Task RunStoreRestoreAsync()
+    {
+        SendToast("Перерегистрирую Microsoft Store из локального пакета Windows…", "progress");
+        try
+        {
+            await UwpPackageService.RestoreMicrosoftStoreRegistrationAsync();
+            SendToast("Microsoft Store перерегистрирован для текущей учётной записи.", "success");
+        }
+        catch (Exception ex) { SendToast($"Не удалось восстановить Store: {ex.Message}", "error"); }
+    }
+
+    private async Task RefreshExperimentalMouseControllersAsync()
+    {
+        try
+        {
+            var previousMouseId = _selectedExperimentalMouseId;
+            _experimentalMouseControllers = await HardwareLatencyService.GetUsbMouseControllerPairsAsync();
+            _selectedExperimentalMouseId = previousMouseId != null &&
+                _experimentalMouseControllers.Any(item => item.MouseInstanceId.Equals(previousMouseId, StringComparison.OrdinalIgnoreCase))
+                    ? previousMouseId
+                    : _experimentalMouseControllers.FirstOrDefault()?.MouseInstanceId;
+        }
+        catch (Exception ex)
+        {
+            _experimentalMouseControllers = Array.Empty<ExperimentalMouseControllerModel>();
+            _selectedExperimentalMouseId = null;
+            SendToast($"Не удалось определить мышь и её USB-контроллер: {ex.Message}", "error");
+        }
+    }
+
+    private async Task ToggleExperimentalMousePriorityAsync(bool enabled)
+    {
+        if (_experimentalMouseBusy) return;
+        var mouse = _experimentalMouseControllers.FirstOrDefault(item =>
+            item.MouseInstanceId.Equals(_selectedExperimentalMouseId, StringComparison.OrdinalIgnoreCase));
+        if (mouse == null)
+        {
+            SendToast("Не найдена мышь с PCI USB-контроллером.", "warning");
+            return;
+        }
+
+        _experimentalMouseBusy = true;
+        SendSnapshot();
+        try
+        {
+            if (enabled)
+            {
+                await HardwareLatencyService.SetUsbHostControllerHighPriorityAsync(mouse.ControllerInstanceId, mouse.MouseInstanceId);
+                _viewModel.RefreshAuditHistory();
+                SendToast("Высокий IRQ-приоритет записан для USB-контроллера мыши. Перезагрузи ПК для применения.", "warning");
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(mouse.RollbackTransactionId))
+                {
+                    SendToast("Исходное значение не сохранено HeroTweaker — откат не выполнен.", "error");
+                    return;
+                }
+
+                var result = await HardwareLatencyService.RestoreUsbPriorityAsync(mouse.RollbackTransactionId);
+                _viewModel.RefreshAuditHistory();
+                SendToast(result.Success
+                    ? "Исходный приоритет USB-контроллера восстановлен. Перезагрузи ПК для применения."
+                    : result.Message, result.Success ? "success" : "error");
+            }
+
+            await RefreshExperimentalMouseControllersAsync();
+        }
+        catch (Exception ex) { SendToast($"Не удалось изменить IRQ-приоритет: {ex.Message}", "error"); }
+        finally
+        {
+            _experimentalMouseBusy = false;
+            SendSnapshot();
+        }
     }
 
     private async Task RefreshBenchmarkProcessesAsync()
@@ -946,7 +1852,7 @@ public partial class WebShellWindow : Window
     private static bool IsKnownCategory(string category) => category is
         "Информация" or "Диск" or "Драйверы" or "AMD GPU" or "NVIDIA GPU" or "Приложения" or
         "Developer" or "Автозагрузка" or "Сеть & Пинг" or "Приватность" or "Производительность" or
-        "Службы" or "Интерфейс" or "Обновления" or "Настройки" or "Бенчмарк";
+        "Службы" or "Интерфейс" or "Обновления" or "Настройки" or "Бенчмарк" or "Починка" or "Экспериментальное";
 
     private static string ReadString(JsonElement element, string property) =>
         element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
@@ -958,4 +1864,9 @@ public partial class WebShellWindow : Window
 
     private static bool ReadBool(JsonElement element, string property) =>
         element.TryGetProperty(property, out var value) && value.ValueKind is JsonValueKind.True;
+
+    private static IReadOnlyList<string> ReadStringArray(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Array
+            ? value.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString() ?? string.Empty).Where(item => item.Length > 0).ToArray()
+            : Array.Empty<string>();
 }

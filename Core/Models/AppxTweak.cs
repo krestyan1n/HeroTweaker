@@ -53,9 +53,11 @@ public class AppxTweak : ITweak
     /// </summary>
     public Task ApplyAsync() => Task.Run(() =>
     {
+        var pattern = _packagePattern.Replace("'", "''", StringComparison.Ordinal);
         string script =
-            $"Get-AppxPackage -Name '*{_packagePattern}*' | Remove-AppxPackage -ErrorAction SilentlyContinue; " +
-            $"Get-AppxProvisionedPackage -Online | Where-Object {{ $_.DisplayName -like '*{_packagePattern}*' }} | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue";
+            $"$p = Get-AppxPackage -Name '*{pattern}*' | Select-Object -First 1; " +
+            "if (-not $p) { throw 'Приложение не найдено в текущей учётной записи.' }; " +
+            "Remove-AppxPackage -Package $p.PackageFullName -ErrorAction Stop";
 
         ExecutePowerShell(script);
     });
@@ -65,8 +67,11 @@ public class AppxTweak : ITweak
     /// </summary>
     public Task RollbackAsync() => Task.Run(() =>
     {
+        var pattern = _packagePattern.Replace("'", "''", StringComparison.Ordinal);
         string script =
-            $"Get-AppxPackage -AllUsers '*{_packagePattern}*' | Foreach {{ Add-AppxPackage -DisableDevelopmentMode -Register \"$($_.InstallLocation)\\AppXManifest.xml\" -ErrorAction SilentlyContinue }}";
+            $"$p = Get-AppxPackage -AllUsers -Name '*{pattern}*' | Select-Object -First 1; " +
+            "if (-not $p -or -not $p.InstallLocation) { throw 'Windows не сохранила локальную копию пакета для восстановления.' }; " +
+            "Add-AppxPackage -DisableDevelopmentMode -Register (Join-Path $p.InstallLocation 'AppXManifest.xml') -ErrorAction Stop";
 
         ExecutePowerShell(script);
     });
@@ -76,12 +81,18 @@ public class AppxTweak : ITweak
         var psi = new ProcessStartInfo
         {
             FileName = "powershell.exe",
-            Arguments = $"-NoProfile -ExecutionPolicy Bypass -Command \"{script}\"",
             CreateNoWindow = true,
-            UseShellExecute = false
+            UseShellExecute = false,
+            RedirectStandardError = true
         };
-
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-NonInteractive");
+        psi.ArgumentList.Add("-Command");
+        psi.ArgumentList.Add(script);
         using var process = Process.Start(psi);
-        process?.WaitForExit();
+        if (process == null) throw new InvalidOperationException("Не удалось запустить PowerShell для управления UWP.");
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? $"PowerShell завершился с кодом {process.ExitCode}." : error.Trim());
     }
 }

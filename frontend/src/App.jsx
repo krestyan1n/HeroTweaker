@@ -4,7 +4,7 @@ import {
   ChevronDown, ChevronRight, CircleHelp, Command, Copy, Cpu, Disc3, Download, ExternalLink, Gauge, HardDrive,
   Layers3, MemoryStick, MonitorCog, Network, PackageCheck, PackageOpen, PanelLeftClose,
   PanelLeftOpen, RefreshCw, Search, Settings2, ShieldCheck, Sparkles, Store, Trash2,
-  Wrench, X
+  Wrench, X, FlaskConical, Usb, RotateCcw
 } from 'lucide-react'
 
 const navGroups = [
@@ -29,13 +29,15 @@ const navGroups = [
   ]},
   { label: 'ИНСТРУМЕНТЫ', items: [
     { id: 'Бенчмарк', name: 'Бенчмарк', icon: AudioWaveform },
+    { id: 'Экспериментальное', name: 'Экспериментальное', icon: FlaskConical },
+    { id: 'Починка', name: 'Починка игр и приложений', icon: Wrench },
     { id: 'Developer', name: 'Среда разработки', icon: Command },
     { id: 'Настройки', name: 'Настройки', icon: Settings2 },
   ]},
 ]
 
 const fallback = {
-  version: '0.9.3', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
+  version: '0.9.4', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
   cpu: null, ram: null, ramDetails: '—', cpuName: 'Определяется…', osName: 'Windows', osBuild: '',
   threads: 0, totalRam: 'RAM —', osArchitecture: '—',
   systemManufacturer: 'Производитель не определён', systemModel: 'Модель не определена',
@@ -63,7 +65,8 @@ function useDesktopBridge() {
     const onMessage = e => {
       if (e.data?.type === 'snapshot') setState(s => ({ ...s, ...e.data.payload }))
       if (e.data?.type === 'patch') setState(s => ({ ...s, ...e.data.payload }))
-      if (e.data?.type === 'toast') setState(s => ({ ...s, toast: e.data.message }))
+      if (e.data?.type === 'diskProgress') setState(s => ({ ...s, disk: { ...s.disk, ...e.data.payload.disk } }))
+      if (e.data?.type === 'toast') setState(s => ({ ...s, toast: { id: e.data.id, message: e.data.message, kind: e.data.kind || 'info', duration: e.data.duration || 5000 } }))
     }
     host.addEventListener('message', onMessage)
     send('ready')
@@ -112,7 +115,7 @@ function App() {
   const [collapsed, setCollapsed] = useState(false)
   const [pageDirection, setPageDirection] = useState('right')
   const [query, setQuery] = useState('')
-  const [toast, setToast] = useState('')
+  const [toast, setToast] = useState(null)
   const searchRef = useRef(null)
   const previousPage = useRef('Информация')
   const filteredGroups = useMemo(() => navGroups.map(g => ({ ...g, items: g.items.filter(i => `${i.name} ${i.id}`.toLowerCase().includes(query.toLowerCase())) })).filter(g => g.items.length), [query])
@@ -143,7 +146,13 @@ function App() {
     root.style.setProperty('--surface-hover', selected.cardHoverColor || '#1E293B')
     root.style.setProperty('--border', `${selected.borderColor || '#1E293B'}99`)
   }, [data.settings?.selectedThemeId])
-  useEffect(() => { if (!data.toast) return; setToast(data.toast); const t = setTimeout(() => setToast(''), 3200); return () => clearTimeout(t) }, [data.toast])
+  useEffect(() => {
+    if (!data.toast?.id) return
+    setToast({ ...data.toast, leaving: false })
+    const exit = setTimeout(() => setToast(current => current?.id === data.toast.id ? { ...current, leaving: true } : current), data.toast.duration || 5000)
+    const clear = setTimeout(() => setToast(current => current?.id === data.toast.id ? null : current), (data.toast.duration || 5000) + 240)
+    return () => { clearTimeout(exit); clearTimeout(clear) }
+  }, [data.toast?.id])
   useEffect(() => {
     const key = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() } if (e.key === 'Escape') { setQuery(''); searchRef.current?.blur() } }
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key)
@@ -193,10 +202,11 @@ function App() {
                         : active === 'Драйверы' ? <DriversModule data={data}/>
                           : active === 'Developer' ? <DeveloperModule data={data}/>
                             : active === 'Настройки' ? <SettingsModule data={data}/>
-                              : ['Производительность', 'Приватность', 'Службы', 'Интерфейс', 'Обновления'].includes(active) ? <TweakModule active={active} data={data}/>
+                              : active === 'Починка' ? <RepairModule data={data}/>
+                                : active === 'Экспериментальное' ? <ExperimentalModule data={data}/>
+                                : ['Производительность', 'Приватность', 'Службы', 'Интерфейс', 'Обновления'].includes(active) ? <TweakModule active={active} data={data}/>
                                 : <ModuleSurface active={active} data={data} openSection={openSection}/>}
         </div>
-        <footer className="statusbar"><span><i className="status-dot"/>{data.status || 'Ожидание'}</span><span>ADMIN SESSION</span><span>LOCAL · {new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span></footer>
       </main>
 
       <aside className="inspector">
@@ -236,7 +246,7 @@ function App() {
         <div className="inspector-bottom"><ShieldCheck size={15}/><span>Действия выполняются локально</span></div>
       </aside>
     </div>
-    {toast && <div className="toast"><Sparkles size={15}/>{toast}<button onClick={() => setToast('')}><X size={14}/></button></div>}
+    {toast && <div className={`toast toast-${toast.kind} ${toast.leaving ? 'toast-leaving' : ''}`} role="status"><Sparkles size={15}/><span>{toast.message}</span><button onClick={() => { const id = toast.id; setToast(current => ({ ...current, leaving: true })); setTimeout(() => setToast(current => current?.id === id ? null : current), 240) }}><X size={14}/></button></div>}
   </div>
 }
 
@@ -253,7 +263,7 @@ function Overview({ data, openSection }) {
     <section className="overview-intro panel panel-main">
       <div className="panel-kicker"><span className="live-pulse"/>SYSTEM HEALTH</div>
       <div className="health-row"><div className="health-meter" style={{ '--score': `${data.health ?? 0}%` }}><span>{data.health ?? '—'}</span><small>СОСТОЯНИЕ</small></div><div className="health-summary"><h2>{data.healthText || 'Анализ состояния системы'}</h2><p>{data.activeTweaks ?? 0} активных конфигураций <b>·</b> {data.disabledServices ?? 0} отключённых служб</p><div className="health-actions"><button className="action-primary" onClick={() => send('action', { command: 'analyzeSystem' })}><Activity size={15}/>Пересчитать состояние</button><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('action', { command: 'applyRecommendations' })}><ShieldCheck size={15}/>Применить рекомендации</button></div></div></div>
-      <div className="quick-actions"><button onClick={() => send('action', { command: 'createRestorePoint' })}><ShieldCheck size={16}/>Точка восстановления</button><button onClick={() => send('action', { command: 'cleanTemp' })}><Sparkles size={16}/>Очистить временные файлы</button><button onClick={() => send('action', { command: 'cleanTempAndRam' })}><MemoryStick size={16}/>Temp + RAM</button><button onClick={() => openSection('Производительность')}><Wrench size={16}/>Настроить систему</button></div>
+      <div className="quick-actions"><button onClick={() => send('action', { command: 'createRestorePoint' })}><ShieldCheck size={16}/>Точка восстановления</button><button onClick={() => send('action', { command: 'cleanTemp' })}><Sparkles size={16}/>Очистить временные файлы</button><button onClick={() => send('action', { command: 'cleanTempAndRam' })}><MemoryStick size={16}/>Temp + RAM</button><button onClick={() => send('action', { command: 'rebootSafeMode' })} title="Сохранить работу и перезагрузить ПК в безопасный режим"><RotateCcw size={16}/>Безопасный режим</button><button onClick={() => openSection('Производительность')}><Wrench size={16}/>Настроить систему</button></div>
     </section>
     <Metric icon={Cpu} label="ПРОЦЕССОР" value={data.cpu == null ? '—' : `${Math.round(data.cpu)}%`} detail={data.cpu == null ? 'сбор телеметрии' : 'общая загрузка'} history={data.cpuHistory} color="blue"/>
     <Metric icon={MemoryStick} label="ОПЕРАТИВНАЯ ПАМЯТЬ" value={data.ram == null ? '—' : `${Math.round(data.ram)}%`} detail={data.ramDetails || 'сбор телеметрии'} history={data.ramHistory} color="violet"/>
@@ -396,6 +406,75 @@ function NetworkModule({ data }) {
   </div>
 }
 
+function BitLockerCard({ data }) {
+  const bitlocker = data.bitlocker || {}
+  const volumes = bitlocker.volumes || []
+  const isActive = bitlocker.hasDecryptionInProgress || bitlocker.isRemoving
+  useEffect(() => {
+    if (!isActive) return
+    const timer = setInterval(() => send('bitlockerRefresh'), 3000)
+    return () => clearInterval(timer)
+  }, [isActive])
+  if (!data.bitlocker) return null
+  const volumeTypeLabel = type => type === 'OperatingSystem' ? 'системный' : type === 'Data' || type === 'FixedData' ? 'фиксированный' : type === 'Removable' ? 'съёмный' : (type || 'тип неизвестен')
+  const volumeStatusLabel = volume => volume.isDecryptionInProgress || volume.volumeStatus === 'DecryptionInProgress'
+    ? `идёт расшифровка · ${volume.encryptionPercentage}%`
+    : volume.volumeStatus === 'FullyDecrypted' && !volume.isEncrypted ? 'расшифрован'
+      : volume.volumeStatus === 'FullyEncrypted' ? `зашифрован · защита ${volume.isProtectionOn ? 'включена' : 'выключена'}`
+        : volume.volumeStatus === 'EncryptionInProgress' ? `идёт шифрование · ${volume.encryptionPercentage}%`
+          : `${volume.volumeStatus || 'статус неизвестен'} · ${volume.encryptionPercentage}%`
+  const blockedVolumes = volumes.filter(volume => !volume.isFixedVolume && volume.hasProtectionOrEncryption)
+  const canRemove = !bitlocker.error && !bitlocker.isLoading && bitlocker.moduleAvailable && !bitlocker.isFeatureRemoved && !bitlocker.isRemovalPending && !bitlocker.hasUnsupportedProtectedVolumes && !bitlocker.hasDecryptionInProgress && !bitlocker.isRemoving && !bitlocker.isBusy
+  const stateTitle = bitlocker.isFeatureRemoved ? 'BitLocker удалён из Windows'
+    : bitlocker.isRemovalPending ? 'Удаление BitLocker запланировано'
+      : bitlocker.error ? 'BitLocker недоступен'
+        : !bitlocker.isLoading && !bitlocker.moduleAvailable ? 'BitLocker недоступен'
+          : bitlocker.hasUnsupportedProtectedVolumes ? 'Удаление заблокировано'
+            : isActive ? 'Выполняется операция'
+              : 'Полное удаление BitLocker'
+  return <section className={`panel bitlocker-card ${bitlocker.isFeatureRemoved ? 'bitlocker-removed' : ''}`}>
+    <div className="bitlocker-icon"><ShieldCheck size={18}/></div>
+    <div className="bitlocker-copy">
+      <div className="panel-kicker">BITLOCKER · ПОЛНОЕ УДАЛЕНИЕ КОМПОНЕНТА</div>
+      <h2>{stateTitle}</h2>
+      {bitlocker.isLoading ? <p>Читаю состояние BitLocker и томов…</p>
+        : bitlocker.error ? <p>{bitlocker.error}</p>
+          : bitlocker.isFeatureRemoved ? <p>Компонент BitLocker полностью удалён из Windows. Расшифровка больше не требуется.</p>
+            : bitlocker.isRemovalPending ? <p>Удаление компонента уже запланировано Windows. Перезагрузите ПК, чтобы завершить удаление.</p>
+              : !bitlocker.moduleAvailable ? <p>Компонент BitLocker не установлен, отключён или недоступен в этой редакции Windows{bitlocker.featureState ? ` · состояние: ${bitlocker.featureState}` : ''}.</p>
+                : <>
+                  <p>Будут расшифрованы все фиксированные тома, затем компонент BitLocker будет удалён из Windows. TPM, загрузчик и пользовательские файлы не изменяются.</p>
+                  {!!blockedVolumes.length && <p className="bitlocker-warning">Удаление остановлено: обнаружены защищённые тома других типов — {blockedVolumes.map(volume => `${volume.mountPoint || 'без буквы'} (${volume.volumeType || 'тип неизвестен'})`).join(', ')}. Расшифруйте их вручную и отключите съёмные диски.</p>}
+                  {isActive && <p className="bitlocker-progress">Операция выполняется в окне PowerShell. Не закрывайте его и не выключайте ПК; сводка обновляется автоматически.</p>}
+                  {bitlocker.featureState && <small>Состояние компонента Windows: {bitlocker.featureState}</small>}
+                </>}
+      {!!volumes.length && !bitlocker.error && <div className="bitlocker-volumes">
+        {volumes.map((volume, index) => <div className={`bitlocker-volume ${!volume.isFixedVolume && volume.hasProtectionOrEncryption ? 'bitlocker-volume-blocked' : ''}`} key={`${volume.mountPoint || 'volume'}-${volume.volumeType || 'type'}-${index}`}>
+          <div><b>{volume.mountPoint || 'Без буквы'}</b><small>{volumeTypeLabel(volume.volumeType)}</small></div>
+          <span>{volumeStatusLabel(volume)}</span>
+        </div>)}
+      </div>}
+    </div>
+    <div className="bitlocker-actions">
+      <button className="action-secondary" disabled={bitlocker.isBusy} onClick={() => send('bitlockerRefresh')}><RefreshCw size={13}/>Обновить</button>
+      {!bitlocker.isFeatureRemoved && !bitlocker.isRemovalPending && bitlocker.moduleAvailable && !bitlocker.error && <button className="action-danger" disabled={!canRemove} onClick={() => send('bitlockerAction', { action: 'fullRemove' })}>{bitlocker.isBusy ? 'Открываю PowerShell…' : isActive ? 'Операция выполняется' : 'Полностью удалить BitLocker'}</button>}
+      {isActive && <span className="bitlocker-running">ВЫПОЛНЯЕТСЯ</span>}
+    </div>
+  </section>
+}
+
+function ExperimentalModule({ data }) {
+  const experimental = data.experimental || { mice: [] }
+  const selected = experimental.mice?.find(item => item.mouseId === experimental.selectedMouseId)
+  return <div className="module-workspace experimental-workspace">
+    <section className="panel experimental-intro"><div className="panel-kicker"><FlaskConical size={14}/>ЭКСПЕРИМЕНТАЛЬНЫЕ ПАРАМЕТРЫ</div><h2>USB-контроллер мыши и полное удаление BitLocker</h2><p>Показывает обнаруженную мышь и её PCI xHCI-контроллер. Переключатель меняет только DevicePriority выбранного контроллера; MSI не меняется. Ниже можно полностью удалить BitLocker: сначала расшифровываются все фиксированные тома, затем удаляется компонент Windows. Это системные эксперименты; прирост отклика не гарантирован.</p></section>
+    <BitLockerCard data={data}/>
+    <section className="panel experimental-device"><div className="experimental-device-icon"><Usb size={20}/></div><div className="experimental-device-copy"><span className="panel-kicker">МЫШЬ И КОНТРОЛЛЕР</span><select value={selected?.mouseId || ''} disabled={experimental.isBusy} onChange={event=>send('experimentalMouseSelect',{mouseId:event.target.value})}>{experimental.mice?.map(item=><option key={item.mouseId} value={item.mouseId}>{item.mouseName}</option>)}</select><b>{selected?.controllerName || 'PCI USB-контроллер не найден'}</b><small>{selected ? `${selected.msiStatus} · текущий приоритет: ${selected.priorityText}` : 'Подключи мышь напрямую к USB-порту компьютера и обнови список.'}</small></div><button className="action-secondary" disabled={experimental.isBusy} onClick={()=>send('experimentalMouseRefresh')}><RefreshCw size={14}/>Обновить</button></section>
+    <section className="panel experimental-toggle-panel"><div><div className="panel-kicker">DEVICE INTERRUPT PRIORITY</div><h3>Высокий приоритет контроллера</h3><p>Параметр записывается в конфигурацию выбранного контроллера. Для действия нужны права администратора и перезагрузка Windows.</p></div><label className={`state-toggle experimental-toggle ${selected?.isHighPriority?'state-toggle-on':''}`}><input type="checkbox" checked={!!selected?.isHighPriority} disabled={!selected?.canToggle||experimental.isBusy} onChange={event=>send('experimentalMouseToggle',{enabled:event.target.checked})}/><i/></label></section>
+    {!experimental.mice?.length&&<div className="panel empty-inline">Контроллер мыши не обнаружен. Обнови устройства или подключи USB-мышь.</div>}
+  </div>
+}
+
 function TweakModule({ active, data }) {
   const tweaks = data.tweaks || []
   return <div className="module-workspace tweak-workspace">
@@ -413,6 +492,8 @@ function BenchmarkModule({ data }) {
   const format = (value, digits = 1, unit = '') => value == null ? '—' : `${Number(value).toFixed(digits)}${unit}`
   const metrics = [
     ['Средний FPS', 'AverageFps', 1, ''], ['1% low', 'OnePercentLowFps', 1, ''], ['0.1% low', 'PointOnePercentLowFps', 1, ''], ['P99 кадра', 'P99FrameTimeMs', 2, ' мс'],
+    ['Медиана FPS', 'MedianFps', 1, ''], ['P95 кадра', 'P95FrameTimeMs', 2, ' мс'], ['P99.9 кадра', 'P999FrameTimeMs', 2, ' мс'],
+    ['Разброс кадра σ', 'FrameTimeStdDevMs', 2, ' мс'], ['Статтеры >2× медианы', 'StutterPercent', 1, '%'],
     ['CPU игры', 'AverageGameCpuPercent', 1, '%'], ['RAM игры / рабочий набор', 'AverageGameWorkingSetMb', 0, ' МБ'], ['RAM игры / приватная', 'AverageGamePrivateMemoryMb', 0, ' МБ'],
     ['GPU движок игры', 'AverageGameGpuEnginePercent', 1, '%'], ['GPU busy на кадр', 'AverageGameGpuBusyMs', 2, ' мс'], ['VRAM игры / выделенная', 'AverageGameDedicatedGpuMemoryMb', 0, ' МБ'], ['VRAM игры / общая', 'AverageGameSharedGpuMemoryMb', 0, ' МБ'],
     ['Пиковый движок GPU системы', 'AverageSystemGpuBusyPercent', 1, '%'], ['CPU системы', 'AverageSystemCpuPercent', 1, '%'], ['RAM системы', 'AverageSystemMemoryPercent', 1, '%'], ['Занято RAM системы', 'AverageSystemUsedMemoryGb', 2, ' ГБ'],
@@ -420,21 +501,55 @@ function BenchmarkModule({ data }) {
     ['Потребление GPU', 'AverageGpuPowerWatts', 1, ' Вт'], ['Частота GPU', 'AverageGpuClockMhz', 0, ' МГц'], ['Вентилятор GPU', 'AverageGpuFanPercent', 0, '%'],
   ]
   const processes = (benchmark.processes || []).filter(process => `${process.name} ${process.windowTitle}`.toLowerCase().includes(processQuery.toLowerCase()))
+  const liveSamples = benchmark.liveSamples || []
+  const pctDelta = (before, current) => before != null && current != null && Number(before) > 0 ? (Number(current) - Number(before)) / Number(before) * 100 : null
+  const fmtPct = value => value == null ? '—' : `${value > 0 ? '+' : ''}${value.toFixed(1)}%`
+  const optimization = (() => {
+    if (!baseline || !after) return null
+    const fps = pctDelta(baseline.AverageFps, after.AverageFps)
+    const low = pctDelta(baseline.OnePercentLowFps, after.OnePercentLowFps)
+    const ultraLow = pctDelta(baseline.PointOnePercentLowFps, after.PointOnePercentLowFps)
+    const stutterBefore = Number(baseline.StutterPercent || 0)
+    const stutterAfter = Number(after.StutterPercent || 0)
+    const stutterDelta = stutterAfter - stutterBefore
+    const verdict = benchmark.comparisonWarnings
+      ? 'Условия замеров отличаются — сравнение предварительное.'
+      : fps != null && low != null && fps >= 2 && low >= 0 && stutterDelta <= 0.5
+        ? 'Улучшение: средний FPS и 1% low выросли, статтеры не ухудшились.'
+        : fps != null && low != null && (fps <= -2 || low <= -5 || stutterDelta >= 1)
+          ? 'Ухудшение: есть падение FPS/1% low или рост статтеров.'
+          : 'Без выраженного эффекта: изменения небольшие или разнонаправленные.'
+    return { fps: fmtPct(fps), low: fmtPct(low), ultraLow: fmtPct(ultraLow), stutter: `${stutterDelta > 0 ? '+' : ''}${stutterDelta.toFixed(1)} п.п.`, verdict }
+  })()
+  const sparkPath = (key, maxValue) => {
+    const values = liveSamples.map(sample => sample[key]).filter(value => value != null && Number.isFinite(Number(value)))
+    if (values.length < 2) return ''
+    return values.map((value, index) => `${index ? 'L' : 'M'} ${(index * 100 / (values.length - 1)).toFixed(2)} ${(38 - Math.min(100, Math.max(0, Number(value) / maxValue * 100)) * .34).toFixed(2)}`).join(' ')
+  }
   return <div className="module-workspace benchmark-workspace">
-    <section className="benchmark-control panel"><div><div className="panel-kicker">PRESENTMON / КАДРЫ + ТЕЛЕМЕТРИЯ</div><h2>Сравнение производительности</h2><p>Выбери уже запущенную игру. HeroTweaker привяжет запись к её PID и соберёт только реально доступные показатели.</p></div><div className="benchmark-controls"><label>Длительность<input type="number" min="15" max="600" step="15" value={benchmark.duration || 60} onChange={e => send('benchmarkDuration', { value: Number(e.target.value) })}/><small>секунд</small></label><button className="action-secondary" disabled={benchmark.isCapturing} onClick={() => send('benchmarkImport', { kind: 'baseline' })}>Импорт ДО</button></div></section>
-    <section className="benchmark-process-panel panel"><div className="section-head"><div><div className="panel-kicker">ЗАПУЩЕННЫЕ ОКНА</div><h2>Целевое приложение</h2></div><div className="benchmark-process-actions"><input aria-label="Поиск запущенных приложений" placeholder="Найти игру или процесс" value={processQuery} onChange={e => setProcessQuery(e.target.value)}/><button className="action-secondary" disabled={benchmark.isCapturing} onClick={() => send('benchmarkRefreshProcesses')}>Обновить список</button></div></div><select className="benchmark-process-select" value={benchmark.selectedProcessId || ''} onChange={e => send('benchmarkSelectProcess', { processId: Number(e.target.value) })}><option value="">Выбери активное приложение…</option>{processes.map(process => <option key={process.processId} value={process.processId}>{process.name} — {process.windowTitle} · PID {process.processId} · {format(process.workingSetMb, 0, ' МБ')}</option>)}</select><small className="benchmark-process-hint">{processes.length ? `${processes.length} процессов с открытым окном. Запись начнётся через 5 секунд, чтобы успеть вернуться в игру.` : 'Открой игру и нажми «Обновить список».'}</small></section>
+    <section className="benchmark-control panel"><div><div className="panel-kicker">PRESENTMON / КАДРЫ + ТЕЛЕМЕТРИЯ</div><h2>Сравнение производительности</h2><p>Автомонитор фиксирует активное окно игры независимо от папки установки, измеряет кадры и собирает телеметрию. При запуске монитор ждёт, пока ты перейдёшь из HeroTweaker в игру.</p></div><div className="benchmark-controls"><label>Длительность<input type="number" min="15" max="600" step="15" value={benchmark.duration || 60} disabled={benchmark.isAutoTracking} onChange={e => send('benchmarkDuration', { value: Number(e.target.value) })}/><small>секунд</small></label><label>Повторы<input type="number" min="1" max="3" step="1" value={benchmark.runs || 3} disabled={benchmark.isCapturing || benchmark.isAutoTracking} onChange={e => send('benchmarkRuns', { value: Number(e.target.value) })}/><small>раза</small></label><button className={benchmark.isAutoTracking?'action-primary':'action-secondary'} disabled={benchmark.isCapturing && !benchmark.isAutoTracking} onClick={() => send('benchmarkAutoTrack')}>{benchmark.isAutoTracking?'Остановить автомонитор':'Автомонитор игры'}</button><button className="action-secondary" disabled={benchmark.isCapturing || benchmark.isAutoTracking || benchmark.isSelectingForeground} onClick={() => send('benchmarkAutoSelect')}>{benchmark.isSelectingForeground ? 'Переключись в игру…' : 'Подхватить активное окно'}</button><button className="action-secondary" disabled={!benchmark.isCapturing || benchmark.isAutoTracking} onClick={() => send('benchmarkCancel')}>Отменить замер</button><button className="action-secondary" disabled={benchmark.isCapturing || benchmark.isAutoTracking} onClick={() => send('benchmarkImport', { kind: 'baseline' })}>Импорт ДО</button></div></section>
+    <section className="benchmark-process-panel panel"><div className="section-head"><div><div className="panel-kicker">ОТКРЫТЫЕ ПРИЛОЖЕНИЯ</div><h2>Цель захвата</h2></div><div className="benchmark-process-actions"><input aria-label="Поиск запущенных приложений" placeholder="Найти игру или процесс" value={processQuery} onChange={e => setProcessQuery(e.target.value)}/><button className="action-secondary" disabled={benchmark.isCapturing || benchmark.isAutoTracking} onClick={() => send('benchmarkRefreshProcesses')}>Обновить список</button></div></div><select className="benchmark-process-select" value={benchmark.selectedProcessId || ''} disabled={benchmark.isAutoTracking} onChange={e => send('benchmarkSelectProcess', { processId: Number(e.target.value) })}><option value="">Выбери активное приложение…</option>{processes.map(process => <option key={process.processId} value={process.processId}>{process.name} — {process.windowTitle} · PID {process.processId} · {format(process.workingSetMb, 0, ' МБ')}</option>)}</select><small className="benchmark-process-hint">{benchmark.isAutoTracking ? benchmark.autoStatus : benchmark.selectedProcessId ? 'Игра выбрана. PresentMon измерит кадры, а телеметрия соберёт CPU, RAM, GPU и доступные датчики.' : 'Нажми «Автомонитор игры», чтобы система сама дождалась игры на переднем плане; остальные процессы можно выбрать вручную.'}</small></section>
     {benchmark.isCapturing && <div className="capture-state"><span className="loader-ring"/>{benchmark.status}</div>}
-    <div className="benchmark-pair">{[["ДО / BASELINE", baseline, 'baseline'], ["ПОСЛЕ / AFTER", after, 'after']].map(([label, result, kind]) => <section className={`panel benchmark-card ${result ? 'benchmark-ready' : ''}`} key={kind}><div className="section-head"><div><div className="panel-kicker">{label}</div><h2>{result?.ExecutableName || 'Замер не сохранён'}</h2></div><button className={kind === 'after' ? 'action-primary' : 'action-secondary'} disabled={benchmark.isCapturing || !benchmark.selectedProcessId} onClick={() => send('benchmarkCapture', { kind, processId: Number(benchmark.selectedProcessId) })}>{kind === 'after' ? 'Замер ПОСЛЕ' : 'Замер ДО'}<ArrowRight size={13}/></button></div>{result ? <><div className="benchmark-meta"><span>{result.SourceFileName}</span><span>{Number(result.SampleCount).toLocaleString('ru-RU')} кадров · {Number(result.TelemetrySampleCount || 0).toLocaleString('ru-RU')} срезов</span></div><div className="benchmark-stats">{metrics.slice(0,4).map(([title,key,digits,unit]) => <div key={key}><small>{title}</small><b>{format(result[key],digits,unit)}</b></div>)}</div><div className="benchmark-telemetry-grid">{metrics.slice(4).map(([title,key,digits,unit]) => <div key={key}><small>{title}</small><b>{format(result[key],digits,unit)}</b></div>)}</div><button className="text-action import-action" onClick={() => send('benchmarkImport', { kind })}>Импортировать другой CSV<ArrowRight size={12}/></button></> : <div className="empty-inline"><AudioWaveform size={17}/>Выбери активное приложение выше, вернись в игру после старта записи. Одинаковая сцена делает сравнение полезнее.</div>}</section>)}</div>
-    {baseline && after && <section className="panel benchmark-compare"><div className="section-head"><div><div className="panel-kicker">ИЗМЕРЕННЫЕ ДАННЫЕ</div><h2>До / после</h2></div><div className="fps-delta">{benchmark.averageDelta}</div></div><div className="compare-table"><div className="compare-head"><span>МЕТРИКА</span><span>ДО</span><span>ПОСЛЕ</span><span>ИЗМЕНЕНИЕ</span></div>{metrics.map(([title,key,digits,unit]) => { const before = baseline[key], current = after[key]; const delta = before == null || current == null ? null : current - before; return <div className="compare-row" key={key}><span>{title}</span><b>{format(before,digits,unit)}</b><b>{format(current,digits,unit)}</b><small>{delta == null ? 'Недоступно' : `${delta > 0 ? '+' : ''}${format(delta,digits,unit)}`}</small></div> })}</div><p className="sensor-note">Счётчики, недоступные драйверу или Windows, остаются прочерками. В сравнении используются только значения из CSV/телеметрии.</p></section>}
+    {(benchmark.isCapturing || liveSamples.length > 0) && <section className="panel benchmark-live"><div className="section-head"><div><div className="panel-kicker">ТЕКУЩАЯ СЕССИЯ · СРЕЗ РАЗ В СЕКУНДУ</div><h2>Нагрузка во время игры</h2></div><span className="device-state"><i/>{benchmark.isCapturing ? 'ЗАПИСЬ' : 'ЗАВЕРШЕНО'}</span></div><div className="benchmark-live-grid">{[['CPU системы','systemCpu','systemCpu','%',100],['GPU движок игры','gameGpu','gameGpu','%',100],['RAM системы','systemRam','systemMemoryPercent',' ГБ',100],['CPU игры','gameCpu','gameCpu','%',100]].map(([label,key,chartKey,unit,max])=>{ const sample=liveSamples.at(-1); const value=sample?.[key]; return <div className="benchmark-live-card" key={key}><small>{label}</small><b>{format(value, key==='systemRam'?1:0, unit)}</b><svg viewBox="0 0 100 42" preserveAspectRatio="none" role="img" aria-label={`График ${label}`}><path className="benchmark-live-gridline" d="M0 37H100 M0 20H100"/><path className="benchmark-live-line" d={sparkPath(chartKey,max)}/></svg></div>})}</div><small className="benchmark-process-hint">Срезов телеметрии: {benchmark.liveSampleCount || 0}. GPU-датчики: {benchmark.gpuSensorStatus || 'ожидание первого среза'}. Прочерки означают, что счётчик не предоставлен Windows или драйвером.</small></section>}
+    {benchmark.autoResult&&<section className="panel benchmark-auto-result"><div className="section-head"><div><div className="panel-kicker">ПОСЛЕДНЯЯ АВТОМАТИЧЕСКАЯ СЕССИЯ</div><h2>{benchmark.autoResult.ExecutableName || 'Игра'}</h2></div><div className="fps-delta">{format(benchmark.autoResult.AverageFps,1,' FPS')}</div></div><div className="benchmark-stats">{[['1% low',benchmark.autoResult.OnePercentLowFps],['0.1% low',benchmark.autoResult.PointOnePercentLowFps],['P99 frametime',benchmark.autoResult.P99FrameTimeMs]].map(([label,value])=><div key={label}><small>{label}</small><b>{format(value,2,label.includes('frametime')?' мс':' FPS')}</b></div>)}</div><div className="benchmark-findings"><b>Локальный анализ сигналов</b>{(benchmark.autoResult.DiagnosticFindings||[]).map((finding,index)=><p key={index}><span>•</span>{finding}</p>)}</div></section>}
+    <div className="benchmark-pair">{[["ДО / BASELINE", baseline, 'baseline'], ["ПОСЛЕ / AFTER", after, 'after']].map(([label, result, kind]) => <section className={`panel benchmark-card ${result ? 'benchmark-ready' : ''}`} key={kind}><div className="section-head"><div><div className="panel-kicker">{label}</div><h2>{result?.ExecutableName || 'Замер не сохранён'}</h2></div><button className={kind === 'after' ? 'action-primary' : 'action-secondary'} disabled={benchmark.isCapturing || !benchmark.selectedProcessId} onClick={() => send('benchmarkCapture', { kind, processId: Number(benchmark.selectedProcessId) })}>{kind === 'after' ? 'Замер ПОСЛЕ' : 'Замер ДО'}<ArrowRight size={13}/></button></div>{result ? <><div className="benchmark-meta"><span>{result.SourceFileName}</span><span>{Number(result.SampleCount).toLocaleString('ru-RU')} кадров · {Number(result.TelemetrySampleCount || 0).toLocaleString('ru-RU')} срезов</span></div>{(result.RunSummaryText || result.ConditionsSummary) && <div className="benchmark-conditions"><span>{result.RunSummaryText}</span>{result.ConditionsSummary && <span>{result.ConditionsSummary}</span>}</div>}{result.PrimaryDiagnosis && <div className="benchmark-diagnosis"><b>Вероятная причина</b><span>{result.PrimaryDiagnosis}</span>{result.DiagnosisConfidence && <small>Достоверность: {result.DiagnosisConfidence}</small>}{result.DiagnosisExplanation && <p>{result.DiagnosisExplanation}</p>}{Array.isArray(result.Recommendations) && result.Recommendations.length > 0 && <div className="benchmark-recommendations"><b>Как исправить или проверить</b>{result.Recommendations.map((recommendation, index) => <div key={index}><strong>{recommendation.Title}</strong><span>{recommendation.Details}</span></div>)}</div>}</div>}<div className="benchmark-stats">{metrics.slice(0,4).map(([title,key,digits,unit]) => <div key={key}><small>{title}</small><b>{format(result[key],digits,unit)}</b></div>)}</div><div className="benchmark-telemetry-grid">{metrics.slice(4).map(([title,key,digits,unit]) => <div key={key}><small>{title}</small><b>{format(result[key],digits,unit)}</b></div>)}</div>{result.DiagnosticFindings?.length>0&&<div className="benchmark-findings"><b>Сигналы для проверки · эвристическая оценка</b>{result.DiagnosticFindings.map((finding,index)=><p key={index}><span>•</span>{finding}</p>)}</div>}<button className="text-action import-action" onClick={() => send('benchmarkImport', { kind })}>Импортировать другой CSV<ArrowRight size={12}/></button></> : <div className="empty-inline"><AudioWaveform size={17}/>Выбери активное приложение выше, вернись в игру после старта записи. Одинаковая сцена делает сравнение полезнее.</div>}</section>)}</div>
+    {baseline && after && <section className="panel benchmark-compare"><div className="section-head"><div><div className="panel-kicker">ИЗМЕРЕННЫЕ ДАННЫЕ</div><h2>До / после</h2></div><div className="fps-delta">{benchmark.averageDelta}</div></div>{benchmark.comparisonWarnings && <div className="benchmark-warning">{benchmark.comparisonWarnings}</div>}{optimization && <div className="benchmark-optimization"><div className="benchmark-optimization-head"><b>Разница ДО → ПОСЛЕ</b><span>{optimization.verdict}</span></div><div className="benchmark-optimization-grid"><div><small>Средний FPS</small><b>{optimization.fps}</b></div><div><small>1% low</small><b>{optimization.low}</b></div><div><small>0.1% low</small><b>{optimization.ultraLow}</b></div><div><small>Статтеры</small><b>{optimization.stutter}</b></div></div></div>}{(baseline.PrimaryDiagnosis || after.PrimaryDiagnosis) && <div className="benchmark-diagnosis-compare"><div><small>ПРИЧИНА ДО</small><span>{baseline.PrimaryDiagnosis || '—'}</span></div><div><small>ПРИЧИНА ПОСЛЕ</small><span>{after.PrimaryDiagnosis || '—'}</span></div></div>}<div className="compare-table"><div className="compare-head"><span>МЕТРИКА</span><span>ДО</span><span>ПОСЛЕ</span><span>ИЗМЕНЕНИЕ</span></div>{metrics.map(([title,key,digits,unit]) => { const before = baseline[key], current = after[key]; const delta = before == null || current == null ? null : current - before; return <div className="compare-row" key={key}><span>{title}</span><b>{format(before,digits,unit)}</b><b>{format(current,digits,unit)}</b><small>{delta == null ? 'Недоступно' : `${delta > 0 ? '+' : ''}${format(delta,digits,unit)}`}</small></div> })}</div><p className="sensor-note">Счётчики, недоступные драйверу или Windows, остаются прочерками. В сравнении используются только значения из CSV/телеметрии.</p></section>}
     <div className="benchmark-status"><span className="status-dot"/>{benchmark.status || 'Ожидание первого замера'}</div>
   </div>
 }
 
 function ApplicationsModule({ data }) {
-  const apps = data.applications || { catalog: [], installed: [], leftovers: [], tab: 0 }
+  const apps = data.applications || { catalog: [], installed: [], leftovers: [], uwp: [], tab: 0 }
   const [catalogQuery, setCatalogQuery] = useState('')
+  const [uwpQuery, setUwpQuery] = useState('')
+  const [storeQuery, setStoreQuery] = useState('')
+  const [selectedStoreCandidate, setSelectedStoreCandidate] = useState(null)
+  const [selectedUwpRemoval, setSelectedUwpRemoval] = useState(null)
+  const [selectedUwpResidues, setSelectedUwpResidues] = useState(new Set())
   const catalog = (apps.catalog || []).filter(item => `${item.name} ${item.category} ${item.description}`.toLowerCase().includes(catalogQuery.toLowerCase()))
-  const tabs = [['Каталог', 0], ['Установленные', 1], ['Остатки', 2]]
+  const uwp = (apps.uwp || []).filter(item => `${item.name} ${item.publisher} ${item.status}`.toLowerCase().includes(uwpQuery.toLowerCase()))
+  useEffect(() => setSelectedUwpResidues(new Set((apps.uwpResidues || []).map(item => item.id))), [apps.uwpResidues])
+  const tabs = [['Каталог', 0], ['Установленные', 1], ['Остатки', 2], ['Приложения Windows', 3]]
   return <div className="module-workspace service-workspace">
     <section className="panel module-toolbar"><div><div className="panel-kicker">ПРИЛОЖЕНИЯ / WINGET И ДЕИНСТАЛЛЯЦИЯ</div><h2>Программы и пакеты</h2></div><div className="segmented-tabs">{tabs.map(([label, index]) => <button key={index} className={apps.tab === index ? 'segment-active' : ''} onClick={() => send('appsTab', { index })}>{label}{index === 1 && apps.selectedUninstallCount > 0 ? ` · ${apps.selectedUninstallCount}` : ''}</button>)}</div></section>
     {apps.tab === 0 && <>
@@ -448,8 +563,28 @@ function ApplicationsModule({ data }) {
     {apps.tab === 2 && <>
       <div className="module-toolbar plain-toolbar"><div><div className="module-count">Остатки и восстановление системных приложений</div><small className="soft-note">Остатки удаляются по выбранным путям. Восстановление Store и UWP повторно регистрирует системные пакеты.</small></div><div className="module-actions"><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'scanLeftovers' })}><Search size={14}/>Найти остатки</button><button className="action-primary" disabled={!apps.selectedLeftoverCount || data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'removeLeftovers' })}><Trash2 size={14}/>Удалить выбранные · {apps.selectedLeftoverCount || 0}</button></div></div>
       <section className="panel leftovers-list">{apps.leftovers?.length ? apps.leftovers.map(item => <label className="leftover-row" key={item.id}><input type="checkbox" checked={item.isSelected} onChange={event => send('appTarget', { kind: 'leftover', id: item.id, value: event.target.checked })}/><div><b>{item.program}</b><small>{item.path}</small></div><span>{item.kind}</span></label>) : <div className="empty-workspace"><PackageCheck size={18}/>{apps.hasLeftovers ? 'Найденные остатки не содержат доступных элементов.' : 'Сканирование не запускалось. После удаления программ проверь остаточные записи.'}</div>}</section>
-      <div className="app-repair-actions"><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'restoreStore' })}><Store size={14}/>Восстановить Microsoft Store</button><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'restoreUwp' })}><PackageCheck size={14}/>Перерегистрировать системные UWP</button></div>
+      <div className="app-repair-actions"><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('storeRestore')}><Store size={14}/>Восстановить регистрацию Store</button><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('storeCacheReset')}><RefreshCw size={14}/>Сбросить кэш Store</button><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'restoreUwp' })}><PackageCheck size={14}/>Перерегистрировать системные UWP</button><small className="soft-note">Удаление Microsoft Store Windows не поддерживает. Управление удалением отключено, чтобы не повредить канал установки и обновления приложений.</small></div>
     </>}
+    {apps.tab === 3 && <>
+      <div className="module-toolbar plain-toolbar"><div><div className="module-count">{uwp.length} встроенных пакетов Microsoft</div><small className="soft-note">Если локальный пакетный файл удалён, ищи приложение в официальном Microsoft Store через WinGet.</small></div><div className="module-actions"><label className="module-search"><Search size={14}/><input value={uwpQuery} onChange={event => setUwpQuery(event.target.value)} placeholder="Фильтр пакетов"/></label><label className="module-search store-query"><Store size={14}/><input value={storeQuery} onChange={event => setStoreQuery(event.target.value)} placeholder="Поиск в Microsoft Store"/></label><button className="action-primary" disabled={!storeQuery.trim()||apps.storeSearchBusy||apps.storeInstallBusy||apps.uwpBusy} onClick={()=>send('uwpStoreSearch',{packageName:storeQuery})}><Search size={13}/>{apps.storeSearchBusy?'Поиск…':'Искать в Store'}</button><button className="action-secondary" disabled={apps.storeInstallBusy||apps.uwpBusy} onClick={() => send('uwpRefresh')}><RefreshCw size={14}/>{apps.uwpBusy?'Выполняется…':'Обновить список'}</button></div></div>
+      <section className="panel uwp-list"><div className="uwp-list-head"><span>ПРИЛОЖЕНИЕ</span><span>ВЕРСИЯ</span><span>СОСТОЯНИЕ</span><span>ДЕЙСТВИЕ</span></div>{uwp.map(item=><article className="uwp-row" key={item.name}><div className="uwp-app"><PackageCheck size={16}/><span><b>{item.name.replace(/^Microsoft\./,'').replaceAll('.',' ')}</b><small>{item.name} · {item.publisher || 'Microsoft'}</small></span></div><span>{item.version || '—'}</span><span className={item.isInstalled?'uwp-installed':'uwp-staged'}>{item.status}</span><button className={item.canRemove?'action-secondary':'action-primary'} disabled={data.isGlobalBusy || apps.storeSearchBusy || apps.storeInstallBusy || apps.uwpBusy || (!item.canInstall && !item.canRemove && !item.canSearchStore)} onClick={()=>item.canRemove?setSelectedUwpRemoval(item):item.canSearchStore&&!item.canInstall?send('uwpStoreSearch',{packageName:item.name}):send('uwpAction',{packageName:item.name,action:'install'})}>{item.canRemove?<><Trash2 size={13}/>Удалить</>:item.canInstall?<><Download size={13}/>Установить</>:item.canSearchStore?<><Store size={13}/>Найти в Store</>:'Недоступно'}</button></article>)}{!uwp.length&&<div className="empty-workspace"><PackageCheck size={18}/>Пакеты не загружены или поиск не дал результатов. Используй поле поиска выше, чтобы проверить Microsoft Store.</div>}</section>
+      {!!apps.uwpResidues?.length && <section className="panel uwp-residues"><div className="section-head"><div><div className="panel-kicker">ТОЧНЫЕ ОСТАТКИ ПАКЕТА</div><h2>{apps.uwpResiduePackageName}</h2></div><div className="module-actions"><button className="action-secondary" disabled={apps.uwpBusy||apps.storeInstallBusy} onClick={()=>send('uwpCleanupScan',{packageName:apps.uwpResiduePackageName})}><RefreshCw size={13}/>Пересканировать</button><button className="action-primary" disabled={!selectedUwpResidues.size||data.isGlobalBusy||apps.uwpBusy||apps.storeInstallBusy} onClick={()=>send('uwpCleanupApply',{packageName:apps.uwpResiduePackageName,ids:[...selectedUwpResidues]})}><Trash2 size={13}/>Очистить · {selectedUwpResidues.size}</button></div></div><p>Проверь каждый объект. Служба попадёт в список только если её исполняемый файл находится в каталоге удалённого пакета.</p>{apps.uwpResidues.map(item=><label className="uwp-residue-row" key={item.id}><input type="checkbox" checked={selectedUwpResidues.has(item.id)} onChange={event=>setSelectedUwpResidues(current=>{const next=new Set(current);event.target.checked?next.add(item.id):next.delete(item.id);return next})}/><span><b>{item.kind}</b><small>{item.description}</small><code>{item.path}</code></span></label>)}</section>}
+      {!!apps.storeCandidates?.length && <section className="panel store-candidates"><div><div className="panel-kicker">MICROSOFT STORE / РЕЗУЛЬТАТЫ WINGET</div><p>Проверь название и идентификатор: установка будет выполнена только из официального источника Microsoft Store.</p></div>{apps.storeCandidates.map(item=><article key={item.id}><span><b>{item.name}</b><small>{item.id} · {item.version}</small></span><button className="action-primary" disabled={apps.storeInstallBusy||apps.uwpBusy} onClick={()=>setSelectedStoreCandidate(item)}><Download size={13}/>Выбрать</button></article>)}</section>}
+      {selectedStoreCandidate && <div className="repair-modal-backdrop" role="presentation"><section className="repair-modal" role="dialog" aria-modal="true"><div className="panel-kicker">ПОДТВЕРЖДЕНИЕ УСТАНОВКИ</div><h2>{selectedStoreCandidate.name}</h2><p>Приложение будет установлено через официальный источник Microsoft Store.</p><div className="repair-change"><b>Идентификатор Store</b><span>{selectedStoreCandidate.id}</span></div><div className="repair-modal-actions"><button className="action-secondary" onClick={()=>setSelectedStoreCandidate(null)}>Отмена</button><button className="action-primary" disabled={apps.storeInstallBusy||apps.uwpBusy} onClick={()=>{send('uwpStoreInstall',{productId:selectedStoreCandidate.id});setSelectedStoreCandidate(null)}}>{apps.storeInstallBusy?'Установка…':'Подтвердить установку'}</button></div></section></div>}
+      {selectedUwpRemoval && <div className="repair-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedUwpRemoval(null)}}><section className="repair-modal" role="dialog" aria-modal="true"><div className="panel-kicker">УДАЛЕНИЕ UWP-ПАКЕТА</div><h2>{selectedUwpRemoval.name.replace(/^Microsoft\./,'').replaceAll('.',' ')}</h2><p>Удалится из текущего профиля{selectedUwpRemoval.isProvisioned?' и из образа Windows для новых профилей':''}. После этого будет выполнен поиск точных остатков: данных приложения, ключей реестра с точным именем пакета и связанных служб. Найденное можно будет просмотреть и отметить отдельно.</p><div className="repair-confirm-note">Данные приложения могут содержать локальные настройки и сохранения. Общие компоненты Windows и службы вне каталога пакета не затрагиваются.</div><div className="repair-modal-actions"><button className="action-secondary" onClick={()=>setSelectedUwpRemoval(null)}>Отмена</button><button className="action-primary" disabled={data.isGlobalBusy||apps.uwpBusy||apps.storeInstallBusy} onClick={()=>{send('uwpAction',{packageName:selectedUwpRemoval.name,action:'remove'});setSelectedUwpRemoval(null)}}><Trash2 size={13}/>Удалить пакет</button></div></section></div>}
+    </>}
+  </div>
+}
+
+function RepairModule({ data }) {
+  const repair = data.repair || { profiles: [], isBusy: false }
+  const [selected, setSelected] = useState(null)
+  const profile = repair.profiles.find(item => item.id === selected)
+  return <div className="module-workspace repair-workspace">
+    <section className="panel repair-intro"><div className="panel-kicker"><ShieldCheck size={14}/>ВОССТАНОВЛЕНИЕ СОВМЕСТИМОСТИ</div><h2>Вернуть Windows к исходному поведению</h2><p>Выбери сценарий, проверь конкретные изменения и только потом подтверди их. Это помогает откатить параметры HeroTweaker, которые могли повлиять на игру или приложение.</p></section>
+    <div className="repair-profile-grid">{repair.profiles.map(item=><article className="panel repair-profile" key={item.id}><div className="repair-profile-icon"><Wrench size={17}/></div><div className="repair-profile-copy"><h3>{item.name}</h3><p>{item.description}</p><small>{item.changes.length ? `${item.changes.length} параметров к восстановлению${item.requiresRestart ? ' · потребуется перезагрузка' : ''}` : 'Изменений не требуется'}</small></div><button className="action-primary" disabled={repair.isBusy || !item.changes.length} onClick={()=>setSelected(item.id)}>{item.changes.length?'Проверить изменения':'Всё восстановлено'}<ArrowRight size={14}/></button></article>)}</div>
+    <section className="panel repair-note"><b>Границы восстановления</b><p>Профили управляют только перечисленными твиками HeroTweaker. Они не отменяют изменения других программ или ручные настройки. Для Majestic некоторые оверлеи сами по себе могут мешать запуску, поэтому приложение не будет включать Game Bar или запись экрана автоматически.</p></section>
+    {profile && <div className="repair-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setSelected(null)}}><section className="repair-modal" role="dialog" aria-modal="true"><div className="panel-kicker">ПРЕДПРОСМОТР И ПОДТВЕРЖДЕНИЕ</div><h2>{profile.name}</h2><p>{profile.description}</p><div className="repair-change-list">{profile.changes.map(change=><article className="repair-change" key={change.id}><div><b>{change.name}</b><small>{change.reason}</small></div><span>{change.currentState?'Включён → отключить':'Ожидание → отменить'}</span></article>)}</div><div className="repair-confirm-note">Будет обработано параметров: {profile.changes.length}.{profile.requiresRestart?' После завершения рекомендуется перезагрузить ПК.':''}</div><div className="repair-modal-actions"><button className="action-secondary" onClick={()=>setSelected(null)}>Отмена</button><button className="action-primary" disabled={repair.isBusy||!profile.changes.length} onClick={()=>{send('repairApply',{profileId:profile.id});setSelected(null)}}>Подтвердить и начать</button></div></section></div>}
   </div>
 }
 

@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="HeroTweaker.csproj" />
+  <Project Path="HeroTweaker.Installer/HeroTweaker.Installer.csproj" />
 </Solution>

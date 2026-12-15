@@ -193,7 +193,9 @@ public static class DiskAnalyzerService
             var parallelOpts = new ParallelOptions
             {
                 CancellationToken = ct,
-                MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount)
+                // Directory traversal is I/O-bound. Using every logical CPU
+                // creates needless disk contention while the user is navigating.
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 4)
             };
 
             Parallel.ForEach(topDirs, parallelOpts, dirPath =>

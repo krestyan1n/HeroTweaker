@@ -272,8 +272,6 @@ public static class SelfUpdateService
         };
         startInfo.ArgumentList.Add("-NoProfile");
         startInfo.ArgumentList.Add("-NonInteractive");
-        startInfo.ArgumentList.Add("-ExecutionPolicy");
-        startInfo.ArgumentList.Add("Bypass");
         startInfo.ArgumentList.Add("-File");
         startInfo.ArgumentList.Add(GetApplyScriptPath());
         AddArgument(startInfo, "-TargetPid", processId.ToString());

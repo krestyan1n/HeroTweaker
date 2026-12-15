@@ -8,6 +8,7 @@ internal sealed class BenchmarkGpuSensorReader : IDisposable
     private readonly Computer _computer = new() { IsGpuEnabled = true };
     private readonly string _adapterName;
     private readonly NvidiaManagementService.NvidiaManagementSession? _nvidiaSession;
+    private readonly string _nvidiaStatus = "";
     private bool _opened;
 
     public BenchmarkGpuSensorReader(string? adapterName)
@@ -15,7 +16,7 @@ internal sealed class BenchmarkGpuSensorReader : IDisposable
         _adapterName = adapterName ?? string.Empty;
         if (_adapterName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ||
             _adapterName.Contains("GeForce", StringComparison.OrdinalIgnoreCase))
-            _nvidiaSession = NvidiaManagementService.NvidiaManagementSession.TryOpen(out _);
+            _nvidiaSession = NvidiaManagementService.NvidiaManagementSession.TryOpen(out _nvidiaStatus);
         try
         {
             _computer.Open();
@@ -31,7 +32,9 @@ internal sealed class BenchmarkGpuSensorReader : IDisposable
         if (nvidia == null ||
             (nvidia.GpuUtilizationPercent == null && nvidia.TemperatureC == null && nvidia.PowerWatts == null &&
              nvidia.GraphicsClockMhz == null && nvidia.MemoryClockMhz == null && nvidia.FanPercent == null))
-            return lhm;
+            return _adapterName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) || _adapterName.Contains("GeForce", StringComparison.OrdinalIgnoreCase)
+                ? lhm with { Status = $"{lhm.Status} NVML: {_nvidiaStatus}".Trim() }
+                : lhm;
 
         return new GpuSensorReading(
             lhm.TemperatureC ?? nvidia.TemperatureC,

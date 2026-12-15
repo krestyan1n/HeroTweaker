@@ -23,87 +23,99 @@ public static class DriverService
 
             // 2. Аудит OEM-драйверов в хранилище драйверов Windows
             int oemCount = GetOemDriversCount();
-            logAction($"[DISM] Dism.exe /Online /Get-Drivers: обнаружено {oemCount} OEM сторонних драйверов.", LogLevel.Info);
+            logAction($"[DISM] В хранилище Windows найдено OEM-INF драйверов: {oemCount}.", LogLevel.Info);
 
             // 3. Определение установленной видеокарты и ее текущей версии
             var (gpuName, gpuVersion) = GetGpuInfo();
-            logAction($"[HARDWARE] {gpuName}: Driver v{gpuVersion} [Актуален]", LogLevel.Info);
+            logAction($"[HARDWARE] {gpuName}: текущая версия драйвера {gpuVersion}.", LogLevel.Info);
 
             // 4. Проверка системной политики блокировки драйверов
             CheckDriverPolicy(logAction);
 
-            // 5. Поиск через Windows Update Catalog API (Обязательные + Опциональные драйверы)
+            // 5. Поиск драйверов, которые Windows Update предлагает для этого компьютера
             try
             {
                 Type? sessionType = Type.GetTypeFromProgID("Microsoft.Update.Session");
                 if (sessionType == null)
                 {
                     logAction("[WU_CHECK] Служба Microsoft.Update.Session недоступна.", LogLevel.Error);
+                    throw new InvalidOperationException("Служба Microsoft.Update.Session недоступна.");
+                }
+
+                dynamic session = Activator.CreateInstance(sessionType)!;
+                dynamic searcher = session.CreateUpdateSearcher();
+                searcher.ServerSelection = 2; // Windows Update (ssWindowsUpdate)
+
+                logAction("[WU_CHECK] Запрос Windows Update: обязательные и необязательные драйверы для этого ПК...", LogLevel.Info);
+
+                var foundDict = new Dictionary<string, DriverUpdateItem>();
+
+                // Поиск стандартных драйверов (BrowseOnly=0)
+                try
+                {
+                    dynamic mandatoryResult = searcher.Search("IsInstalled=0 and Type='Driver' and BrowseOnly=0");
+                    for (int i = 0; i < mandatoryResult.Updates.Count; i++)
+                    {
+                        dynamic u = mandatoryResult.Updates.Item(i);
+                        string title = u.Title?.ToString() ?? "Системный драйвер";
+                        string desc = u.Description?.ToString() ?? string.Empty;
+                        string id = u.Identity?.UpdateID?.ToString() ?? title;
+                        foundDict[id] = new DriverUpdateItem(title, desc, u);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logAction($"[WU_CHECK] Не удалось проверить обязательные драйверы: {ex.Message}", LogLevel.Error);
+                    throw;
+                }
+
+                // Поиск драйверов производителей оборудования (BrowseOnly=1 - опциональные)
+                try
+                {
+                    dynamic optionalResult = searcher.Search("IsInstalled=0 and Type='Driver' and BrowseOnly=1");
+                    for (int i = 0; i < optionalResult.Updates.Count; i++)
+                    {
+                        dynamic u = optionalResult.Updates.Item(i);
+                        string title = u.Title?.ToString() ?? "Драйвер оборудования";
+                        string desc = u.Description?.ToString() ?? string.Empty;
+                        string id = u.Identity?.UpdateID?.ToString() ?? title;
+                        foundDict[id] = new DriverUpdateItem(title, desc, u);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logAction($"[WU_CHECK] Не удалось проверить необязательные драйверы: {ex.Message}", LogLevel.Error);
+                    throw;
+                }
+
+                list.AddRange(foundDict.Values);
+
+                if (list.Count > 0)
+                {
+                    logAction($"[WU_CHECK] Поиск завершен. Обнаружено обновлений: {list.Count}", LogLevel.Success);
+                    foreach (var drv in list)
+                    {
+                        logAction($"[ДОСТУПНО] {drv.Title}", LogLevel.Warning);
+                    }
                 }
                 else
                 {
-                    dynamic session = Activator.CreateInstance(sessionType)!;
-                    dynamic searcher = session.CreateUpdateSearcher();
-                    searcher.ServerSelection = 2; // Каталог Windows Update
-
-                    logAction("[WU_CHECK] Запрос каталога Windows Update (поиск обязательных и опциональных драйверов)...", LogLevel.Info);
-
-                    var foundDict = new Dictionary<string, DriverUpdateItem>();
-
-                    // Поиск стандартных драйверов (BrowseOnly=0)
-                    try
-                    {
-                        dynamic mandatoryResult = searcher.Search("IsInstalled=0 and Type='Driver' and BrowseOnly=0");
-                        for (int i = 0; i < mandatoryResult.Updates.Count; i++)
-                        {
-                            dynamic u = mandatoryResult.Updates.Item(i);
-                            string title = u.Title?.ToString() ?? "Системный драйвер";
-                            string desc = u.Description?.ToString() ?? string.Empty;
-                            string id = u.Identity?.UpdateID?.ToString() ?? title;
-                            foundDict[id] = new DriverUpdateItem(title, desc, u);
-                        }
-                    }
-                    catch { }
-
-                    // Поиск драйверов производителей оборудования (BrowseOnly=1 - опциональные)
-                    try
-                    {
-                        dynamic optionalResult = searcher.Search("IsInstalled=0 and Type='Driver' and BrowseOnly=1");
-                        for (int i = 0; i < optionalResult.Updates.Count; i++)
-                        {
-                            dynamic u = optionalResult.Updates.Item(i);
-                            string title = u.Title?.ToString() ?? "Драйвер оборудования";
-                            string desc = u.Description?.ToString() ?? string.Empty;
-                            string id = u.Identity?.UpdateID?.ToString() ?? title;
-                            foundDict[id] = new DriverUpdateItem(title, desc, u);
-                        }
-                    }
-                    catch { }
-
-                    list.AddRange(foundDict.Values);
-
-                    if (list.Count > 0)
-                    {
-                        logAction($"[WU_CHECK] Поиск завершен. Обнаружено обновлений: {list.Count}", LogLevel.Success);
-                        foreach (var drv in list)
-                        {
-                            logAction($"[ДОСТУПНО] {drv.Title}", LogLevel.Warning);
-                        }
-                    }
-                    else
-                    {
-                        logAction("[WU_CHECK] Поиск драйверов через Windows Update Catalog API завершен: 0 критических обновлений.", LogLevel.Info);
-                    }
+                    logAction("[WU_CHECK] Windows Update не предложил обновлений драйверов для этого ПК.", LogLevel.Info);
                 }
             }
             catch (Exception ex)
             {
-                logAction($"[WU_CHECK] Ошибка запроса Windows Update: {ex.Message}", LogLevel.Error);
+                if (ex is not InvalidOperationException)
+                    logAction($"[WU_CHECK] Ошибка запроса Windows Update: {ex.Message}", LogLevel.Error);
+                throw new InvalidOperationException($"Не удалось проверить драйверы через Windows Update: {ex.Message}", ex);
             }
 
             // 6. Проверка Visual C++ Redistributable
             string vcVersion = GetVCRuntimeVersion();
-            logAction($"[VCREDST] Обнаружен пакет Visual C++ 2015-2022 {vcVersion}. Все библиотеки в норме.", LogLevel.Info);
+            if (string.IsNullOrWhiteSpace(vcVersion))
+                logAction("[VCREDST] vcruntime140.dll не найден: Visual C++ 2015-2022 Runtime не обнаружен.", LogLevel.Warning);
+            else
+                logAction($"[VCREDST] Обнаружен vcruntime140.dll: версия {vcVersion}.", LogLevel.Info);
 
             // 7. Готовность
             logAction("[READY] Подсистема готова к экстренному экспорту или импорту INF-пакетов.", LogLevel.Success);
@@ -338,7 +350,7 @@ public static class DriverService
                             string? ver = devKey.GetValue("DriverVersion")?.ToString();
                             if (!string.IsNullOrEmpty(desc))
                             {
-                                return (desc, ver ?? "Актуален");
+                                return (desc, string.IsNullOrWhiteSpace(ver) ? "не определена" : ver);
                             }
                         }
                     }
@@ -346,7 +358,7 @@ public static class DriverService
             }
         }
         catch { }
-        return ("Графический адаптер", "Актуален");
+        return ("Графический адаптер", "не определена");
     }
 
     private static void CheckDriverPolicy(Action<string, LogLevel> logAction)
@@ -374,10 +386,10 @@ public static class DriverService
             if (File.Exists(dllPath))
             {
                 var vi = FileVersionInfo.GetVersionInfo(dllPath);
-                return $"v{vi.FileVersion ?? "14.40.33810"}";
+                return string.IsNullOrWhiteSpace(vi.FileVersion) ? "не определена" : $"v{vi.FileVersion}";
             }
         }
         catch { }
-        return "v14.40.33810";
+        return string.Empty;
     }
 }

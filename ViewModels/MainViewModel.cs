@@ -52,6 +52,9 @@ public record HealthPenaltyItem(string Title, string ImpactText, string Category
 
 public class MainViewModel : ObservableObject
 {
+    public event Action<string, string>? NotificationRaised;
+    public void NotifyUser(string message, string kind = "info") => NotificationRaised?.Invoke(message, kind);
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
     private class MEMORYSTATUSEX
     {
@@ -199,7 +202,9 @@ public class MainViewModel : ObservableObject
     public bool IsGpuDriverVisible => GpuModuleTabIndex == 3;
     public bool IsBenchmarkVisible => SelectedCategory == "Бенчмарк";
     public bool IsSettingsVisible => SelectedCategory == "Настройки";
-    public bool IsTweaksVisible => !IsDashboardVisible && !IsDiskVisible && !IsDriversVisible && !IsAppsVisible && !IsSettingsVisible && !IsDeveloperVisible && !IsStartupVisible && !IsNetworkVisible && !IsGpuAuditVisible && !IsBenchmarkVisible;
+    public bool IsCompatibilityRepairVisible => SelectedCategory == "Починка";
+    public bool IsExperimentalVisible => SelectedCategory == "Экспериментальное";
+    public bool IsTweaksVisible => !IsDashboardVisible && !IsDiskVisible && !IsDriversVisible && !IsAppsVisible && !IsSettingsVisible && !IsDeveloperVisible && !IsStartupVisible && !IsNetworkVisible && !IsGpuAuditVisible && !IsBenchmarkVisible && !IsCompatibilityRepairVisible && !IsExperimentalVisible;
     public bool IsSearchVisible => IsTweaksVisible;
 
     public string CategorySubtitle => SelectedCategory switch
@@ -214,6 +219,8 @@ public class MainViewModel : ObservableObject
         "AMD GPU" => "Аудит AMD-адаптера: конфигурация Windows, память видеокарты и готовность к диагностике производительности",
         "NVIDIA GPU" => "Аудит NVIDIA-адаптера: конфигурация Windows, память видеокарты и готовность к диагностике производительности",
         "Бенчмарк" => "Захват выбранной запущенной игры: PresentMon, нагрузка CPU/RAM/GPU и доступные датчики",
+        "Починка" => "Возврат системных параметров, которые могли повлиять на запуск игр и приложений",
+        "Экспериментальное" => "Ручные аппаратные параметры с резервной копией и точечным откатом",
         "Настройки" => "Выбор цветовой палитры интерфейса, управление снимками реестра и кэшем",
         _ => "Управление и глубокая оптимизация параметров операционной системы"
     };
@@ -310,6 +317,8 @@ public class MainViewModel : ObservableObject
     public FrameTimeBenchmarkResult? BenchmarkBaseline { get => _benchmarkBaseline; private set => SetField(ref _benchmarkBaseline, value); }
     private FrameTimeBenchmarkResult? _benchmarkAfter;
     public FrameTimeBenchmarkResult? BenchmarkAfter { get => _benchmarkAfter; private set => SetField(ref _benchmarkAfter, value); }
+    private FrameTimeBenchmarkResult? _benchmarkAutoResult;
+    public FrameTimeBenchmarkResult? BenchmarkAutoResult { get => _benchmarkAutoResult; private set => SetField(ref _benchmarkAutoResult, value); }
     public bool HasBenchmarkBaseline => BenchmarkBaseline != null;
     public bool HasBenchmarkAfter => BenchmarkAfter != null;
     public bool HasBenchmarkComparison => BenchmarkBaseline != null && BenchmarkAfter != null;
@@ -329,6 +338,39 @@ public class MainViewModel : ObservableObject
             CompareTelemetry("CPU системы", BenchmarkBaseline.AverageSystemCpuPercent, BenchmarkAfter.AverageSystemCpuPercent, "%", "F1"),
             CompareTelemetry("RAM системы", BenchmarkBaseline.AverageSystemUsedMemoryGb, BenchmarkAfter.AverageSystemUsedMemoryGb, "ГБ", "F1")
         });
+
+    public string BenchmarkComparisonWarnings
+    {
+        get
+        {
+            if (!HasBenchmarkComparison) return string.Empty;
+            var baseline = BenchmarkBaseline!;
+            var after = BenchmarkAfter!;
+            var warnings = new List<string>();
+            if (!string.Equals(baseline.ExecutableName, after.ExecutableName, StringComparison.OrdinalIgnoreCase))
+                warnings.Add("Замеры выполнены на разных процессах или играх.");
+            if (!string.IsNullOrWhiteSpace(baseline.ScreenResolution) && !string.IsNullOrWhiteSpace(after.ScreenResolution)
+                && !string.Equals(baseline.ScreenResolution, after.ScreenResolution, StringComparison.OrdinalIgnoreCase))
+                warnings.Add($"Разрешение экрана отличается: {baseline.ScreenResolution} → {after.ScreenResolution}.");
+            if (baseline.RefreshRateHz.HasValue && after.RefreshRateHz.HasValue && baseline.RefreshRateHz != after.RefreshRateHz)
+                warnings.Add($"Частота обновления отличается: {baseline.RefreshRateHz} → {after.RefreshRateHz} Гц.");
+            if (!string.IsNullOrWhiteSpace(baseline.GpuAdapterName) && !string.IsNullOrWhiteSpace(after.GpuAdapterName)
+                && !string.Equals(baseline.GpuAdapterName, after.GpuAdapterName, StringComparison.OrdinalIgnoreCase))
+                warnings.Add($"Видеоадаптер отличается: {baseline.GpuAdapterName} → {after.GpuAdapterName}.");
+            if (baseline.DurationSeconds > 0 && after.DurationSeconds > 0 && baseline.DurationSeconds != after.DurationSeconds)
+                warnings.Add($"Длительность прогона отличается: {baseline.DurationSeconds} с → {after.DurationSeconds} с.");
+            if (baseline.RunsCount != after.RunsCount)
+                warnings.Add($"Количество прогонов отличается: {baseline.RunsCount} → {after.RunsCount}.");
+            return string.Join(" ", warnings);
+        }
+    }
+
+    private int _benchmarkRunCount = 3;
+    public int BenchmarkRunCount
+    {
+        get => _benchmarkRunCount;
+        set => SetField(ref _benchmarkRunCount, Math.Clamp(value, 1, 3));
+    }
 
     private static string CompareTelemetry(string label, double? before, double? after, string unit, string format)
     {
@@ -728,6 +770,8 @@ public class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsGpuAuditVisible));
                 OnPropertyChanged(nameof(IsBenchmarkVisible));
                 OnPropertyChanged(nameof(IsSettingsVisible));
+                OnPropertyChanged(nameof(IsCompatibilityRepairVisible));
+                OnPropertyChanged(nameof(IsExperimentalVisible));
                 OnPropertyChanged(nameof(IsTweaksVisible));
                 OnPropertyChanged(nameof(IsSearchVisible));
                 OnPropertyChanged(nameof(CategorySubtitle));
@@ -2127,6 +2171,7 @@ public class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(HasBenchmarkComparison));
             OnPropertyChanged(nameof(BenchmarkAverageFpsDelta));
             OnPropertyChanged(nameof(BenchmarkTelemetryComparisonText));
+            OnPropertyChanged(nameof(BenchmarkComparisonWarnings));
             SaveBenchmarkResults();
         }
         catch (Exception ex)
@@ -2135,9 +2180,9 @@ public class MainViewModel : ObservableObject
         }
     }
 
-    public Task CaptureBenchmarkAsync(BenchmarkCaptureRequest request) => ExecuteCaptureBenchmarkAsync(request);
+    public Task CaptureBenchmarkAsync(BenchmarkCaptureRequest request, IProgress<BenchmarkTelemetrySample>? telemetryProgress = null, CancellationToken cancellationToken = default) => ExecuteCaptureBenchmarkAsync(request, telemetryProgress, cancellationToken);
 
-    private async Task ExecuteCaptureBenchmarkAsync(object? parameter)
+    private async Task ExecuteCaptureBenchmarkAsync(object? parameter, IProgress<BenchmarkTelemetrySample>? telemetryProgress = null, CancellationToken cancellationToken = default)
     {
         if (parameter is not BenchmarkCaptureRequest request || request.ProcessId <= 0)
         {
@@ -2146,7 +2191,8 @@ public class MainViewModel : ObservableObject
         }
 
         var isBaseline = string.Equals(request.Kind, "baseline", StringComparison.OrdinalIgnoreCase);
-        var process = FrameTimeBenchmarkService.GetRunningProcesses()
+        var isAfter = string.Equals(request.Kind, "after", StringComparison.OrdinalIgnoreCase);
+        var process = FrameTimeBenchmarkService.GetRunningProcess(request.ProcessId) ?? FrameTimeBenchmarkService.GetRunningProcesses()
             .FirstOrDefault(candidate => candidate.ProcessId == request.ProcessId);
         if (process == null)
         {
@@ -2156,24 +2202,46 @@ public class MainViewModel : ObservableObject
 
         var outputFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HeroTweaker", "Benchmarks");
         Directory.CreateDirectory(outputFolder);
-        var suffix = isBaseline ? "before" : "after";
+        var suffix = isBaseline ? "before" : isAfter ? "after" : "auto";
         var safeName = string.Concat(process.Name.Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
-        var outputPath = Path.Combine(outputFolder, $"{safeName}-{suffix}-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
+        var seriesStamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        var runCount = Math.Clamp(BenchmarkRunCount, 1, 3);
+        var results = new List<FrameTimeBenchmarkResult>();
 
         IsBenchmarkCapturing = true;
-        BenchmarkStatus = $"Подготовка {process.Name} · PID {process.ProcessId}. Переключитесь в игру: через 5 секунд начнётся запись на {BenchmarkDurationSeconds} секунд.";
         try
         {
-            var result = await FrameTimeBenchmarkService.CaptureAsync(process.ProcessId, outputPath, BenchmarkDurationSeconds, ActiveGpuAdapter?.Name);
-            if (isBaseline) BenchmarkBaseline = result;
-            else BenchmarkAfter = result;
-            OnPropertyChanged(nameof(HasBenchmarkBaseline));
-            OnPropertyChanged(nameof(HasBenchmarkAfter));
-            OnPropertyChanged(nameof(HasBenchmarkComparison));
-            OnPropertyChanged(nameof(BenchmarkAverageFpsDelta));
-            OnPropertyChanged(nameof(BenchmarkTelemetryComparisonText));
+            for (int run = 1; run <= runCount; run++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var outputPath = runCount > 1
+                    ? Path.Combine(outputFolder, $"{safeName}-{suffix}-{seriesStamp}-run{run}.csv")
+                    : Path.Combine(outputFolder, $"{safeName}-{suffix}-{seriesStamp}.csv");
+                var runPrefix = runCount > 1 ? $"Прогон {run} из {runCount}: " : string.Empty;
+                BenchmarkStatus = $"{runPrefix}Подготовка {process.Name} · PID {process.ProcessId}. Через 5 секунд начнётся захват на {BenchmarkDurationSeconds} секунд.";
+                var result = await FrameTimeBenchmarkService.CaptureAsync(process.ProcessId, outputPath, BenchmarkDurationSeconds, ActiveGpuAdapter?.Name, telemetryProgress, cancellationToken);
+                results.Add(result);
+            }
+
+            var aggregated = FrameTimeBenchmarkService.AggregateRuns(results);
+            if (isBaseline) BenchmarkBaseline = aggregated;
+            else if (isAfter) BenchmarkAfter = aggregated;
+            else BenchmarkAutoResult = aggregated;
+            if (isBaseline || isAfter)
+            {
+                OnPropertyChanged(nameof(HasBenchmarkBaseline));
+                OnPropertyChanged(nameof(HasBenchmarkAfter));
+                OnPropertyChanged(nameof(HasBenchmarkComparison));
+                OnPropertyChanged(nameof(BenchmarkAverageFpsDelta));
+                OnPropertyChanged(nameof(BenchmarkTelemetryComparisonText));
+                OnPropertyChanged(nameof(BenchmarkComparisonWarnings));
+            }
             SaveBenchmarkResults();
-            BenchmarkStatus = $"Готово: {result.SampleCount:N0} кадров и {result.TelemetrySampleCount:N0} срезов телеметрии. CSV и JSON сохранены локально.";
+            BenchmarkStatus = $"Готово: {aggregated.SampleCount:N0} кадров и {aggregated.TelemetrySampleCount:N0} срезов телеметрии ({aggregated.RunSummaryText}). CSV и JSON сохранены локально.";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            BenchmarkStatus = "Захват отменён.";
         }
         catch (Exception ex)
         {
@@ -2197,11 +2265,13 @@ public class MainViewModel : ObservableObject
             if (stored == null) return;
             BenchmarkBaseline = stored.Baseline;
             BenchmarkAfter = stored.After;
+            BenchmarkAutoResult = stored.AutoResult;
             OnPropertyChanged(nameof(HasBenchmarkBaseline));
             OnPropertyChanged(nameof(HasBenchmarkAfter));
             OnPropertyChanged(nameof(HasBenchmarkComparison));
             OnPropertyChanged(nameof(BenchmarkAverageFpsDelta));
             OnPropertyChanged(nameof(BenchmarkTelemetryComparisonText));
+            OnPropertyChanged(nameof(BenchmarkComparisonWarnings));
         }
         catch { /* Повреждённый файл истории не должен мешать запуску приложения. */ }
     }
@@ -2212,12 +2282,12 @@ public class MainViewModel : ObservableObject
         {
             var path = BenchmarkResultsPath;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(new StoredBenchmarkResults(BenchmarkBaseline, BenchmarkAfter), new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(path, JsonSerializer.Serialize(new StoredBenchmarkResults(BenchmarkBaseline, BenchmarkAfter, BenchmarkAutoResult), new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { /* Сам захват важнее необязательного файла сравнения. */ }
     }
 
-    private sealed record StoredBenchmarkResults(FrameTimeBenchmarkResult? Baseline, FrameTimeBenchmarkResult? After);
+    private sealed record StoredBenchmarkResults(FrameTimeBenchmarkResult? Baseline, FrameTimeBenchmarkResult? After, FrameTimeBenchmarkResult? AutoResult = null);
 
     private void ExecuteRemoveGpuGameProfile(object? parameter)
     {
@@ -2371,7 +2441,7 @@ public class MainViewModel : ObservableObject
         catch { }
     }
 
-    private void RefreshAuditHistory()
+    public void RefreshAuditHistory()
     {
         try
         {
@@ -2417,7 +2487,7 @@ public class MainViewModel : ObservableObject
 
     public async Task NavigateDiskToPathAsync(string path, bool forceRefresh = false)
     {
-        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
+        if (string.IsNullOrWhiteSpace(path)) return;
 
         CancellationTokenSource? scanCts = null;
         try
@@ -2435,13 +2505,20 @@ public class MainViewModel : ObservableObject
             RebuildBreadcrumbs(path);
             OnPropertyChanged(nameof(CanGoUpDisk));
 
+            // Directory.Exists can block on disconnected/network-backed locations.
+            // Keep that filesystem check off the UI thread as well as the full scan.
+            if (!await Task.Run(() => Directory.Exists(path), ct))
+            {
+                AddLog($"Папка недоступна: {path}", LogLevel.Warning);
+                return;
+            }
+
             if (!forceRefresh)
             {
                 var cached = await DiskCacheService.LoadSnapshotAsync(path);
                 if (cached.HasValue)
                 {
-                    await Task.Delay(200, ct);
-
+                    ct.ThrowIfCancellationRequested();
                     AllSunburstSlices.Clear();
                     foreach (var s in cached.Value.Slices) AllSunburstSlices.Add(s);
 
@@ -2467,7 +2544,14 @@ public class MainViewModel : ObservableObject
                 CurrentDiskTotalFormatted = DiskItemModel.FormatBytes(totalSize);
 
                 await DiskCacheService.SaveSnapshotAsync(path, allSlices, level1Items, totalSize);
-                UpdateCacheSizeDisplay();
+                // Cache size enumeration walks the cache directory; don't make
+                // every folder navigation wait on this bookkeeping work.
+                _ = Task.Run(() =>
+                {
+                    var size = DiskCacheService.GetTotalCacheSize();
+                    Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+                        DiskCacheFormatted = DiskItemModel.FormatBytes(size)));
+                });
             }
         }
         catch (OperationCanceledException) { }
@@ -2619,6 +2703,8 @@ public class MainViewModel : ObservableObject
         if (confirmation != MessageBoxResult.Yes) return;
 
         IsGlobalBusy = true;
+        var removedCount = 0;
+        var failedCount = 0;
         try
         {
             foreach (var program in selected)
@@ -2630,15 +2716,18 @@ public class MainViewModel : ObservableObject
                 {
                     var exitCode = await AppManagerService.RunUninstallAndWaitAsync(command);
                     program.RemovalStatus = exitCode == 0 ? "Завершено" : $"Код завершения: {exitCode}";
+                    if (exitCode == 0) removedCount++; else failedCount++;
                 }
                 catch (Exception ex)
                 {
                     program.RemovalStatus = $"Ошибка: {ex.Message}";
+                    failedCount++;
                 }
             }
 
             await RefreshInstalledProgramsAsync();
             UpdateAppLeftovers(selected);
+            NotifyUser($"Пакетное удаление завершено: {removedCount} успешно, {failedCount} с ошибкой.", failedCount > 0 ? "warning" : "success");
         }
         finally
         {
@@ -2706,6 +2795,7 @@ public class MainViewModel : ObservableObject
             foreach (var item in selected) AppLeftovers.Remove(item);
             OnPropertyChanged(nameof(HasAppLeftovers));
             OnPropertyChanged(nameof(SelectedLeftoverCount));
+            NotifyUser($"Очистка завершена: {selected.Count} элементов отправлено в Корзину.", "success");
         }
         finally
         {
@@ -2829,6 +2919,7 @@ public class MainViewModel : ObservableObject
             IsConsoleRunning = true;
             HasDriverUpdates = false;
             _foundDriverUpdates.Clear();
+            FoundDriversStatusText = "Проверка драйверов через Windows Update…";
             DriverProgress = 20;
 
             AddLog("--- ПОИСК ОБНОВЛЕНИЙ ДРАЙВЕРОВ (WINDOWS UPDATE) ---", LogLevel.Command);
@@ -2851,6 +2942,7 @@ public class MainViewModel : ObservableObject
         {
             AddLog($"Ошибка: {ex.Message}", LogLevel.Error);
             HasDriverUpdates = false;
+            FoundDriversStatusText = $"Не удалось проверить обновления драйверов: {ex.Message}";
         }
         finally
         {
@@ -3114,6 +3206,9 @@ public class MainViewModel : ObservableObject
 
         try
         {
+            var enabledCount = pendingList.Count(t => t.TargetState);
+            var disabledCount = pendingList.Count - enabledCount;
+            var rebootRequired = pendingList.Any(t => !string.Equals(t.RebootText, "Мгновенно", StringComparison.OrdinalIgnoreCase));
             foreach (var tweak in pendingList)
             {
                 StatusMessage = $"Применение: {tweak.Name}...";
@@ -3133,12 +3228,83 @@ public class MainViewModel : ObservableObject
             await RecalculateHealthScoreAsync();
 
             StatusMessage = "Все транзакции зафиксированы в журнале аудита!";
+            NotifyUser($"Твики применены: включено {enabledCount}, отключено {disabledCount}.{(rebootRequired ? " Требуется перезагрузка." : string.Empty)}", rebootRequired ? "warning" : "success");
             await Task.Delay(250);
         }
         catch (Exception ex) { MessageBox.Show(ex.Message, "Ошибка транзакции", MessageBoxButton.OK, MessageBoxImage.Error); }
         finally
         {
             IsGlobalBusy = false;
+            StatusMessage = string.Empty;
+            OnPropertyChanged(nameof(PendingCount));
+            OnPropertyChanged(nameof(HasPendingChanges));
+        }
+    }
+
+    public IReadOnlyList<CompatibilityRepairProfile> GetCompatibilityRepairProfiles()
+    {
+        var profiles = new[]
+        {
+            ("rage-mp", "RAGE:MP / GTA V / Majestic", "Снимает сетевые и графические системные переопределения из списка ниже. Оверлеи не включаются автоматически.", new[] { "network_throttling", "gamedvr_disable", "hags_gpu", "fse_fullscreen_optimizations", "vbs_disable", "ipv6_disable", "disable_dynamic_ticks" }),
+            ("windows-services", "Компоненты Windows и Xbox", "Возвращает настройки затронутых служб Windows Update, отчётов об ошибках и Xbox к состоянию Windows.", new[] { "service_xblauth", "service_wuauserv", "service_waasmedic", "service_wersvc" }),
+            ("all", "Откатить все активные твики HeroTweaker", "Отключает все включённые твики, возвращая сохранённое приложением исходное поведение.", _allTweaks.Select(t => t.Id).ToArray())
+        };
+        return profiles.Select(profile => BuildRepairProfile(profile.Item1, profile.Item2, profile.Item3, profile.Item4)).ToArray();
+    }
+
+    private CompatibilityRepairProfile BuildRepairProfile(string id, string name, string description, IReadOnlyCollection<string> ids)
+    {
+        var changes = _allTweaks.Where(t => ids.Contains(t.Id, StringComparer.OrdinalIgnoreCase) && (t.CurrentState || t.TargetState))
+            .Select(t => new CompatibilityRepairChange(t.Id, t.Name, t.CurrentState, false, t.RebootText,
+                t.HasPendingChange ? "Будет отменено ожидающее изменение и восстановлено исходное поведение Windows." : "Включённый твик будет отключён и его значение будет возвращено."))
+            .ToArray();
+        return new CompatibilityRepairProfile(id, name, description, changes,
+            changes.Any(change => !string.Equals(change.Reboot, "Мгновенно", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    public async Task ApplyCompatibilityRepairAsync(string profileId)
+    {
+        var profile = GetCompatibilityRepairProfiles().FirstOrDefault(item => item.Id == profileId)
+            ?? throw new InvalidOperationException("Профиль восстановления не найден.");
+        if (profile.Changes.Count == 0)
+        {
+            NotifyUser("Для этого профиля нет активных или ожидающих твиков.", "info");
+            return;
+        }
+
+        IsGlobalBusy = true;
+        IsProgressIndeterminate = true;
+        var completed = 0;
+        try
+        {
+            foreach (var change in profile.Changes)
+            {
+                var tweak = _allTweaks.First(item => item.Id == change.Id);
+                tweak.TargetState = false;
+                if (tweak.HasPendingChange)
+                {
+                    var record = await tweak.CommitChangeWithTransactionAsync();
+                    if (record != null) await TransactionManager.CommitTransactionAsync(record);
+                }
+                completed++;
+                StatusMessage = $"Восстановление: {tweak.Name} ({completed}/{profile.Changes.Count})";
+            }
+
+            foreach (var change in profile.Changes)
+                _allTweaks.First(item => item.Id == change.Id).RefreshState();
+            RefreshAuditHistory();
+            await RecalculateHealthScoreAsync();
+            NotifyUser($"Починка завершена: восстановлено параметров — {completed}.{(profile.RequiresRestart ? " Перезагрузите ПК для полного применения." : string.Empty)}", profile.RequiresRestart ? "warning" : "success");
+        }
+        catch (Exception ex)
+        {
+            NotifyUser($"Починка остановлена после {completed} изменений: {ex.Message}", "error");
+            MessageBox.Show(ex.Message, "Починка конфигурации", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            IsGlobalBusy = false;
+            IsProgressIndeterminate = false;
             StatusMessage = string.Empty;
             OnPropertyChanged(nameof(PendingCount));
             OnPropertyChanged(nameof(HasPendingChanges));
@@ -3385,8 +3551,8 @@ public class MainViewModel : ObservableObject
 
         RegTweak("typing_telemetry", "Отключить сбор данных клавиатуры", "Блокирует отправку шаблонов рукописного и экранного ввода.", "Приватность",
             RegistryHive.CurrentUser, @"Software\Microsoft\InputPersonalization", "RestrictImplicitInkCollection", 1, 0,
-            userWhy: "Защищает вводимые пароли и переписку от отправки словарей и паттернов набора текста на анализ в Microsoft.",
-            techWhy: "RestrictImplicitInkCollection = 1, HarvestContacts = 0. Блокирует сбор биометрических характеристик нажатий в компоненте TextInputHost.");
+            userWhy: "Ограничивает сбор рукописных и текстовых данных, которые Windows использует для персонализации ввода.",
+            techWhy: "RestrictImplicitInkCollection = 1. Запрещает Windows использовать данные рукописного и текстового ввода для персонализации.");
 
         RegTweak("app_diagnostics", "Запретить приложениям доступ к диагностике", "Ограничивает фоновый доступ сторонних программ к журналу диагностики.", "Приватность",
             RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsGetDiagnosticInfo", 2, 0,
@@ -3439,16 +3605,22 @@ public class MainViewModel : ObservableObject
             userWhy: "Устраняет фоновый опрос установленного ПО и экономит процессорное время.",
             techWhy: "SQMClient: CEIPEnable = 0, StudyId = 0. Блокирует генерацию SQM-пакетов библиотекой sqmapi.dll.");
 
-        RegTweak("clipboard_cloud_sync", "Запретить отправку буфера обмена в облако", "Отключает передачу скопированных паролей и текста на сервера.", "Приватность",
+        RegTweak("clipboard_cloud_sync", "Отключить синхронизацию буфера обмена", "Отключает синхронизацию содержимого буфера обмена между устройствами.", "Приватность",
             RegistryHive.CurrentUser, @"Software\Microsoft\Clipboard", "AllowCrossDeviceClipboard", 0, 1,
-            userWhy: "Гарантирует, что скопированные пароли, номера карт и текст никогда не покинут ваш компьютер через облачную синхронизацию.",
-            techWhy: "AllowCrossDeviceClipboard = 0. Отключает отправку сериализованных пейлоадов буфера в службу OneSettings/SkyDrive.");
+            userWhy: "Отключает передачу содержимого буфера обмена через функцию синхронизации Windows между устройствами.",
+            techWhy: "AllowCrossDeviceClipboard = 0. Запрещает синхронизацию буфера обмена между устройствами через Windows.");
 
-        RegTweak("uac_disable", "Отключить UAC (Контроль учетных записей)", "Полностью отключает затемнение экрана и предупреждения при запуске программ. Снижает базовую безопасность ОС.", "Приватность",
-            RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA", 0, 1,
+        RegTweak("remote_assistance_disable", "Запретить удалённую помощь Windows", "Отключает встроенную функцию Remote Assistance для входящих приглашений.", "Приватность",
+            RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Remote Assistance", "fAllowToGetHelp", 0, 1,
             risk: RiskLevel.Advanced,
-            userWhy: "Убирает затемнение экрана и вопрос 'Разрешить этому приложению вносить изменения?'. Ускоряет запуск игр и софта, но требует внимательности.",
-            techWhy: "EnableLUA = 0. Отключает фильтрованные токены администратора (Filtered Admin Token). Софт сразу получает полные права сессии.",
+            userWhy: "Подходит, если вы не используете удалённую помощь Windows. На сторонние программы удалённого доступа не влияет.",
+            techWhy: "Remote Assistance: fAllowToGetHelp = 0. Отключает входящие сессии Windows Remote Assistance.");
+
+        RegTweak("uac_disable", "Полностью отключить UAC", "Отключает Admin Approval Mode для всей системы. Это более радикальный режим; обычно достаточно убрать запросы администратору.", "Приватность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA", 0, 1,
+            risk: RiskLevel.Experimental,
+            userWhy: "Отключает UAC целиком. Все процессы администратора получают полный токен без разделения на обычный и повышенный. Включай только если понимаешь последствия.",
+            techWhy: "EnableLUA = 0 отключает Admin Approval Mode и связанные настройки UAC; Windows Security сообщает о снижении общей безопасности системы.",
             rebootReq: "Требуется перезагрузка ПК");
 
         RegTweak("smartscreen_disable", "Отключить фильтр SmartScreen", "Отключает проверку запускаемых файлов в интернете. Ускоряет запуск софта, но убирает предупреждения.", "Приватность",
@@ -3458,6 +3630,12 @@ public class MainViewModel : ObservableObject
             techWhy: "EnableSmartScreen = 0. Отключает отправку хешей исполняемых файлов (SHA-256) в сервис SmartScreen Reputation Service.");
 
         // 2. ПРОИЗВОДИТЕЛЬНОСТЬ И ИГРЫ
+        RegTweak("uac_silent_admin", "Убирать запрос UAC для администратора", "Автоматически одобряет запрос повышения прав от приложений. Обычные программы без запроса не принудительно запускаются от администратора.", "Производительность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", 0, 5,
+            risk: RiskLevel.Experimental,
+            userWhy: "Если учётная запись входит в группу администраторов, приложения, которым нужны права администратора, смогут запускаться без постоянного окна подтверждения. UAC остаётся включённым, но проверка согласия для таких запусков отключается.",
+            techWhy: "ConsentPromptBehaviorAdmin = 0 (Elevate without prompting), значение по умолчанию — 5 (Prompt for consent for non-Windows binaries). Это меняет только поведение elevation prompt для администраторов в Admin Approval Mode; не принуждает обычные приложения запускаться с повышенными правами. Источник: политика Microsoft User Account Control.");
+
         RegTweak("anim_disable", "Отключить анимации окон", "Мгновенный отклик интерфейса без задержек при сворачивании окон.", "Производительность",
             RegistryHive.CurrentUser, @"Control Panel\Desktop\WindowMetrics", "MinAnimate", "0", "1",
             isFeatured: true,
@@ -3502,10 +3680,10 @@ public class MainViewModel : ObservableObject
             userWhy: "Контекстные меню открываются мгновенно, без стандартной задержки в полсекунды.",
             techWhy: "Control Panel\\Desktop: MenuShowDelay = '0' (вместо '400' мс). Устраняет системный таймер ожидания Win32 TrackPopupMenu.");
 
-        RegTweak("mouse_hover_time", "Мгновенный отклик при наведении мыши", "Снижает тайм-аут регистрации курсора над элементами с 400 до 10 мс.", "Производительность",
+        RegTweak("mouse_hover_time", "Сократить задержку подсказок при наведении", "Меняет задержку события наведения интерфейса. Не ускоряет опрос мыши, клики или игровой Raw Input.", "Интерфейс",
             RegistryHive.CurrentUser, @"Control Panel\Mouse", "MouseHoverTime", "10", "400",
-            userWhy: "Подсказки и эффекты кнопок подсвечиваются моментально при наведении курсора.",
-            techWhy: "MouseHoverTime = '10' (мс). Регулирует системный параметр WM_MOUSEHOVER в оконном менеджере user32.dll.");
+            userWhy: "Подсказки и hover-состояния появляются быстрее. На задержку регистрации клика и движение указателя в играх не влияет.",
+            techWhy: "MouseHoverTime = '10' мс задаёт время неподвижности курсора до генерации WM_MOUSEHOVER через TrackMouseEvent. Не меняет частоту опроса устройства или WM_INPUT.");
 
         RegTweak("auto_end_tasks", "Автоматически закрывать зависшие задачи", "При выключении ПК не ждет ручного подтверждения закрытия программ.", "Производительность",
             RegistryHive.CurrentUser, @"Control Panel\Desktop", "AutoEndTasks", "1", "0",
@@ -3557,11 +3735,11 @@ public class MainViewModel : ObservableObject
             userWhy: "Процессор не сбрасывает частоту фоновых игровых потоков, античитов и Discord. Идеально для стационарных ПК.",
             techWhy: "PowerThrottlingOff = 1. Отключает механизм EcoQoS планировщика потоков Windows для фоновых потоков исполнения.");
 
-        RegTweak("fse_fullscreen_optimizations", "Принудительный Fullscreen Mode в играх", "Устраняет задержку буферизации DWM в полноэкранных приложениях.", "Производительность",
+        RegTweak("fse_fullscreen_optimizations", "Переопределить режим полноэкранных оптимизаций", "Меняет системный параметр совместимости для игр. Результат зависит от конкретной игры и режима окна.", "Производительность",
             RegistryHive.CurrentUser, @"System\GameConfigStore", "GameDVR_FSEBehaviorMode", 2, 0,
             risk: RiskLevel.Advanced,
-            userWhy: "Дает минимально возможный инпут-лаг мыши в шутерах за счет прямого вывода кадров на монитор без буфера DWM.",
-            techWhy: "GameDVR_FSEBehaviorMode = 2. Обходит промежуточную очередь композитинга оконного менеджера DWM Desktop Composition.");
+            userWhy: "Это не настройка мыши и не универсальный способ снизить input lag. Включай только для проверки конкретной игры и сравнивай результат.",
+            techWhy: "GameDVR_FSEBehaviorMode = 2 в HKCU\\System\\GameConfigStore. Переопределяет поведение полноэкранной совместимости Windows; сам параметр не отключает DWM для всех игр и не меняет путь мышиного ввода.");
 
         RegTweak("vbs_disable", "Отключить VBS и Core Isolation", "Отключает изоляцию ядра. Дает чистый прирост FPS до 10% в играх, но ослабляет защиту ядра ОС.", "Производительность",
             RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard", "EnableVirtualizationBasedSecurity", 0, 1,
@@ -3593,6 +3771,12 @@ public class MainViewModel : ObservableObject
             userWhy: "Устраняет плавающие микростаттеры в играх, запрещая процессору произвольно объединять такты системного таймера для энергосбережения.",
             techWhy: "DisableDynamicTick = 1 (эквивалент bcdedit /set disabledynamictick yes). Обеспечивает строгую периодичность системного тика APIC таймера.",
             rebootReq: "Требуется перезагрузка ПК");
+
+        RegTweak("background_apps_disable", "Ограничить фоновые приложения", "Запрещает фоновую работу приложений там, где Windows учитывает этот параметр.", "Производительность",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 1, 0,
+            risk: RiskLevel.Advanced,
+            userWhy: "Может уменьшить активность Store-приложений, но также повлиять на уведомления и синхронизацию. Гарантированного прироста FPS нет.",
+            techWhy: "GlobalUserDisabled = 1 для BackgroundAccessApplications. Классические Win32-программы этим параметром не управляются.");
 
         RegTweak("disable_hibernation", "Отключить гибернацию (Файл hiberfil.sys)", "Удаляет скрытый системный файл hiberfil.sys, мгновенно освобождая от 8 до 64 ГБ на диске C:.", "Диск",
             RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled", 0, 1,
@@ -3748,6 +3932,21 @@ public class MainViewModel : ObservableObject
             userWhy: "В сетевых играх и шутерах частое нажатие на клавишу Shift больше не свернет игру с назойливым пищащим окном.",
             techWhy: "StickyKeys: Flags = '506'. Снимает бит SKF_HOTKEYACTIVE (0x04) в подсистеме специальных возможностей user32.dll.");
 
+        RegTweak("explorer_full_path_title", "Показывать полный путь в заголовке Проводника", "Отображает путь открытой папки в строке заголовка окна.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState", "FullPath", 1, 0,
+            userWhy: "Удобно, когда открыто несколько каталогов с одинаковыми именами. Может потребовать перезапуска Проводника.",
+            techWhy: "CabinetState: FullPath = 1. Включает отображение полного пути в заголовке окон Explorer.", rebootReq: "Перезапуск Проводника");
+
+        RegTweak("explorer_expand_nav_folder", "Раскрывать текущую папку в дереве Проводника", "Автоматически раскрывает выбранный каталог в навигационной панели.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "NavPaneExpandToCurrentFolder", 1, 0,
+            userWhy: "Помогает видеть положение текущего каталога в дереве дисков и папок.",
+            techWhy: @"Explorer\Advanced: NavPaneExpandToCurrentFolder = 1. Включает раскрытие текущего пути в навигационной области.", rebootReq: "Перезапуск Проводника");
+
+        RegTweak("search_highlights_disable", "Отключить динамические выделения поиска", "Убирает графические подсказки и тематический контент из поиска Windows.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDynamicSearchBoxEnabled", 0, 1,
+            userWhy: "Поиск файлов и приложений остаётся доступен, но динамические выделения отключаются.",
+            techWhy: "SearchSettings: IsDynamicSearchBoxEnabled = 0. Отключает динамические highlights поиска для текущего пользователя.");
+
         RegTweak("filter_keys_disable", "Отключить фильтрацию ввода клавиш", "Устраняет задержки отклика клавиатуры при длительном удержании.", "Интерфейс",
             RegistryHive.CurrentUser, @"Control Panel\Accessibility\Keyboard Response", "Flags", "122", "126",
             userWhy: "Исключает случайную задержку реакции клавиатуры при многократных и быстрых нажатиях в играх.",
@@ -3784,5 +3983,19 @@ public class MainViewModel : ObservableObject
             RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "AUOptions", 2, 0, delKey: true,
             userWhy: "Windows Update найдет обновление, но не начнет скачивать его втихаря, забивая ваш интернет-канал. Вы сами решаете, когда нажать 'Скачать'.",
             techWhy: "AUOptions = 2 (Notify for download and notify for install). Переводит режим работы агента автоматических обновлений в ручной режим оповещения.");
+
+        var orderedTweaks = _allTweaks
+            .GroupBy(t => t.Category)
+            .SelectMany(group => group.OrderBy(t => t.Risk switch
+            {
+                RiskLevel.Safe => 0,
+                RiskLevel.Advanced => 1,
+                RiskLevel.Experimental => 2,
+                _ => 3
+            }))
+            .ToList();
+        _allTweaks.Clear();
+        foreach (var tweak in orderedTweaks) _allTweaks.Add(tweak);
+        FilteredTweaks?.Refresh();
     }
 }

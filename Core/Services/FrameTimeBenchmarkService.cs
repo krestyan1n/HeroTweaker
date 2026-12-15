@@ -39,6 +39,110 @@ public static class FrameTimeBenchmarkService
     private static extern bool GlobalMemoryStatusEx(MemoryStatus buffer);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetSystemTimes(out System.Runtime.InteropServices.ComTypes.FILETIME idle, out System.Runtime.InteropServices.ComTypes.FILETIME kernel, out System.Runtime.InteropServices.ComTypes.FILETIME user);
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)]
+    private static extern bool EnumDisplaySettingsA(string? deviceName, int modeNum, ref DevMode devMode);
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    private struct DevMode
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion;
+        public short dmDriverVersion;
+        public short dmSize;
+        public short dmDriverExtra;
+        public int dmFields;
+        public int dmPositionX;
+        public int dmPositionY;
+        public int dmDisplayOrientation;
+        public int dmDisplayFixedOutput;
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel;
+        public int dmPelsWidth;
+        public int dmPelsHeight;
+        public int dmDisplayFlags;
+        public int dmDisplayFrequency;
+        public int dmICMMethod;
+        public int dmICMIntent;
+        public int dmMediaType;
+        public int dmDitherType;
+        public int dmReserved1;
+        public int dmReserved2;
+        public int dmPanningWidth;
+        public int dmPanningHeight;
+    }
+
+    private static (string? Resolution, int? RefreshRateHz, string? WindowsVersion) GetEnvironmentPassport()
+    {
+        string? resolution = null;
+        int? refreshRate = null;
+        try
+        {
+            var mode = new DevMode { dmSize = (short)Marshal.SizeOf(typeof(DevMode)) };
+            if (EnumDisplaySettingsA(null, -1, ref mode) && mode.dmPelsWidth > 0 && mode.dmPelsHeight > 0)
+            {
+                resolution = $"{mode.dmPelsWidth}×{mode.dmPelsHeight}";
+                if (mode.dmDisplayFrequency > 1) refreshRate = mode.dmDisplayFrequency;
+            }
+        }
+        catch { }
+        if (resolution == null)
+        {
+            try
+            {
+                int width = GetSystemMetrics(0);
+                int height = GetSystemMetrics(1);
+                if (width > 0 && height > 0) resolution = $"{width}×{height}";
+            }
+            catch { }
+        }
+
+        string? windowsVersion = null;
+        try
+        {
+            windowsVersion = RuntimeInformation.OSDescription
+                .Replace("Microsoft Windows", "Windows", StringComparison.Ordinal)
+                .Trim();
+        }
+        catch { }
+        return (resolution, refreshRate, windowsVersion);
+    }
+
+    public static int? GetForegroundProcessId()
+    {
+        var window = GetForegroundWindow();
+        if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out var processId) == 0 || processId == 0)
+            return null;
+        return processId <= int.MaxValue ? (int)processId : null;
+    }
+
+    public static BenchmarkRunningProcess? GetRunningProcess(int processId)
+    {
+        if (processId <= 4 || processId == Environment.ProcessId) return null;
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            if (process.HasExited) return null;
+            var executablePath = process.MainModule?.FileName;
+            if (string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath)) return null;
+            var title = process.MainWindowTitle?.Trim() ?? string.Empty;
+            if (title.Length == 0) title = "Активное окно";
+            return new BenchmarkRunningProcess(process.Id, Path.GetFileNameWithoutExtension(executablePath), executablePath,
+                title, process.WorkingSet64 / 1024d / 1024d);
+        }
+        catch { return null; }
+    }
 
     public static string? FindPresentMon()
     {
@@ -104,8 +208,9 @@ public static class FrameTimeBenchmarkService
             .ToArray();
     }
 
-    public static async Task<FrameTimeBenchmarkResult> CaptureAsync(int processId, string outputPath, int seconds, string? gpuAdapterName = null)
+    public static async Task<FrameTimeBenchmarkResult> CaptureAsync(int processId, string outputPath, int seconds, string? gpuAdapterName = null, IProgress<BenchmarkTelemetrySample>? telemetryProgress = null, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var presentMon = FindPresentMon() ?? throw new FileNotFoundException("PresentMon не найден. Установите PresentMon или используйте CSV импорт.");
         if (processId <= 0) throw new ArgumentOutOfRangeException(nameof(processId), "Выберите работающую игру или приложение.");
         string processName;
@@ -137,20 +242,38 @@ public static class FrameTimeBenchmarkService
         capture.StartInfo.ArgumentList.Add("--no_console_stats");
         capture.StartInfo.ArgumentList.Add("--v1_metrics");
         if (!capture.Start()) throw new InvalidOperationException("Не удалось запустить PresentMon.");
+        using var cancellationRegistration = cancellationToken.Register(() =>
+        {
+            try { if (!capture.HasExited) capture.Kill(entireProcessTree: true); }
+            catch { }
+        });
         var errorTask = capture.StandardError.ReadToEndAsync();
         using var telemetryCancellation = new CancellationTokenSource();
         var telemetryPath = Path.ChangeExtension(outputPath, ".telemetry.json");
         var captureExit = capture.WaitForExitAsync();
+        var timedSeconds = Math.Clamp(seconds, 15, 600);
         var telemetryWarmup = Task.Delay(TimeSpan.FromSeconds(5));
         var warmupResult = await Task.WhenAny(captureExit, telemetryWarmup);
         var telemetryTask = warmupResult == telemetryWarmup
-            ? CollectTelemetryAsync(processId, gpuAdapterName, telemetryPath, telemetryCancellation.Token)
+            ? Task.Run(() => CollectTelemetryAsync(processId, gpuAdapterName, telemetryPath, telemetryCancellation.Token, telemetryProgress))
             : Task.FromResult(new List<BenchmarkTelemetrySample>());
+        var timeoutTask = Task.Delay(TimeSpan.FromSeconds(timedSeconds + 30));
+        var captureResult = await Task.WhenAny(captureExit, timeoutTask);
+        if (captureResult == timeoutTask)
+        {
+            telemetryCancellation.Cancel();
+            try { if (!capture.HasExited) capture.Kill(entireProcessTree: true); } catch { }
+            try { await captureExit; } catch { }
+            try { await telemetryTask; } catch { }
+            if (cancellationToken.IsCancellationRequested) throw new OperationCanceledException(cancellationToken);
+            throw new TimeoutException($"PresentMon не завершил захват за {timedSeconds + 30} секунд. Процесс остановлен; повтори замер.");
+        }
         await captureExit;
         if (capture.ExitCode != 0)
         {
             telemetryCancellation.Cancel();
             try { await telemetryTask; } catch (OperationCanceledException) { }
+            if (cancellationToken.IsCancellationRequested) throw new OperationCanceledException(cancellationToken);
             var error = await errorTask;
             if (error.Contains("access denied", StringComparison.OrdinalIgnoreCase) || error.Contains("access is denied", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Windows запретила ETW-захват. Запустите HeroTweaker от администратора или добавьте пользователя в группу «Performance Log Users» и войдите в Windows заново.");
@@ -164,7 +287,10 @@ public static class FrameTimeBenchmarkService
         }
         telemetryCancellation.Cancel();
         var telemetry = await telemetryTask;
-        var imported = ImportPresentMonCsv(outputPath);
+        var frameTimes = ReadPresentMonFrameTimes(outputPath);
+        var medianFrameTime = Percentile(frameTimes.OrderBy(value => value).ToArray(), 0.5);
+        var diagnosis = BenchmarkDiagnosisEngine.Analyze(frameTimes, telemetry, medianFrameTime);
+        var imported = CreateFrameTimeResult(frameTimes, Path.GetFileName(outputPath), diagnosis.PrimaryDiagnosis, diagnosis.Evidence);
         var gpuBusy = ReadAverageGpuBusy(outputPath);
         var enriched = new FrameTimeBenchmarkResult
         {
@@ -174,10 +300,27 @@ public static class FrameTimeBenchmarkService
             OnePercentLowFps = imported.OnePercentLowFps,
             PointOnePercentLowFps = imported.PointOnePercentLowFps,
             AverageFrameTimeMs = imported.AverageFrameTimeMs,
+            MedianFps = imported.MedianFps,
+            P95FrameTimeMs = imported.P95FrameTimeMs,
             P99FrameTimeMs = imported.P99FrameTimeMs,
+            P999FrameTimeMs = imported.P999FrameTimeMs,
+            FrameTimeStdDevMs = imported.FrameTimeStdDevMs,
+            StutterFrameCount = imported.StutterFrameCount,
+            StutterPercent = imported.StutterPercent,
+            PrimaryDiagnosis = imported.PrimaryDiagnosis,
+            AnalysisFindings = imported.AnalysisFindings,
+            DiagnosisExplanation = diagnosis.Explanation,
+            DiagnosisConfidence = diagnosis.Confidence,
+            Recommendations = diagnosis.Recommendations,
             ExecutableName = processName,
             ProcessId = processId,
             TelemetryFilePath = telemetryPath,
+            DurationSeconds = timedSeconds,
+            RunsCount = 1,
+            GpuAdapterName = gpuAdapterName,
+            ScreenResolution = imported.ScreenResolution,
+            RefreshRateHz = imported.RefreshRateHz,
+            WindowsVersion = imported.WindowsVersion,
             AverageGameCpuPercent = Average(telemetry.Select(sample => sample.GameCpuPercent)),
             AverageGameWorkingSetMb = Average(telemetry.Select(sample => sample.GameWorkingSetMb)),
             AverageGamePrivateMemoryMb = Average(telemetry.Select(sample => sample.GamePrivateMemoryMb)),
@@ -201,7 +344,7 @@ public static class FrameTimeBenchmarkService
         return enriched;
     }
 
-    private static async Task<List<BenchmarkTelemetrySample>> CollectTelemetryAsync(int processId, string? gpuAdapterName, string outputPath, CancellationToken cancellationToken)
+    private static async Task<List<BenchmarkTelemetrySample>> CollectTelemetryAsync(int processId, string? gpuAdapterName, string outputPath, CancellationToken cancellationToken, IProgress<BenchmarkTelemetrySample>? progress = null)
     {
         var samples = new List<BenchmarkTelemetrySample>();
         var previousProcessTimes = new Dictionary<int, (TimeSpan Cpu, long Tick)>();
@@ -271,6 +414,7 @@ public static class FrameTimeBenchmarkService
                 GpuClockMhz = gpuSensor.ClockMhz, GpuFanPercent = gpuSensor.FanPercent,
                 GpuLoadPercent = gpuSensor.LoadPercent, GpuSensorStatus = gpuSensor.Status
             });
+            progress?.Report(samples[^1]);
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
@@ -426,6 +570,12 @@ public static class FrameTimeBenchmarkService
 
     public static FrameTimeBenchmarkResult ImportPresentMonCsv(string filePath)
     {
+        var frameTimes = ReadPresentMonFrameTimes(filePath);
+        return CreateFrameTimeResult(frameTimes, Path.GetFileName(filePath));
+    }
+
+    private static List<double> ReadPresentMonFrameTimes(string filePath)
+    {
         using var reader = new StreamReader(filePath);
         var headerLine = reader.ReadLine() ?? throw new InvalidDataException("CSV не содержит заголовок.");
         var separator = headerLine.Count(character => character == ';') > headerLine.Count(character => character == ',') ? ';' : ',';
@@ -449,21 +599,278 @@ public static class FrameTimeBenchmarkService
 
         if (frameTimes.Count < 120)
             throw new InvalidDataException("Недостаточно валидных кадров: нужно минимум 120 строк замера.");
+        return frameTimes;
+    }
 
-        frameTimes.Sort();
-        var averageFrameTime = frameTimes.Average();
-        var p99FrameTime = Percentile(frameTimes, 0.99);
-        var p999FrameTime = Percentile(frameTimes, 0.999);
+    private static FrameTimeBenchmarkResult CreateFrameTimeResult(
+        IReadOnlyList<double> frameTimes,
+        string sourceFileName,
+        string? primaryDiagnosis = null,
+        IReadOnlyList<string>? analysisFindings = null)
+    {
+        if (frameTimes.Count < 120)
+            throw new InvalidDataException("Недостаточно валидных кадров: нужно минимум 120 строк замера.");
+
+        var sorted = frameTimes.OrderBy(value => value).ToArray();
+        var averageFrameTime = sorted.Average();
+        var medianFrameTime = Percentile(sorted, 0.5);
+        var p95FrameTime = Percentile(sorted, 0.95);
+        var p99FrameTime = Percentile(sorted, 0.99);
+        var p999FrameTime = Percentile(sorted, 0.999);
+        var variance = sorted.Sum(value => (value - averageFrameTime) * (value - averageFrameTime)) / sorted.Length;
+        var stdDev = Math.Sqrt(Math.Max(0, variance));
+        var stutterThreshold = medianFrameTime * 2d;
+        var stutterCount = sorted.Count(value => value > stutterThreshold);
+        var stutterPercent = sorted.Length == 0 ? 0 : 100d * stutterCount / sorted.Length;
+        var environment = GetEnvironmentPassport();
         return new FrameTimeBenchmarkResult
         {
-            SourceFileName = Path.GetFileName(filePath),
-            SampleCount = frameTimes.Count,
+            SourceFileName = sourceFileName,
+            SampleCount = sorted.Length,
             AverageFps = 1000d / averageFrameTime,
             OnePercentLowFps = 1000d / p99FrameTime,
             PointOnePercentLowFps = 1000d / p999FrameTime,
+            MedianFps = 1000d / medianFrameTime,
             AverageFrameTimeMs = averageFrameTime,
-            P99FrameTimeMs = p99FrameTime
+            P95FrameTimeMs = p95FrameTime,
+            P99FrameTimeMs = p99FrameTime,
+            P999FrameTimeMs = p999FrameTime,
+            FrameTimeStdDevMs = stdDev,
+            StutterFrameCount = stutterCount,
+            StutterPercent = stutterPercent,
+            PrimaryDiagnosis = primaryDiagnosis,
+            AnalysisFindings = analysisFindings,
+            ScreenResolution = environment.Resolution,
+            RefreshRateHz = environment.RefreshRateHz,
+            WindowsVersion = environment.WindowsVersion
         };
+    }
+
+    private static (string? PrimaryDiagnosis, List<string> Findings) AnalyzeSlowdowns(
+        IReadOnlyList<double> frameTimes,
+        IReadOnlyList<BenchmarkTelemetrySample> telemetry,
+        double medianFrameTime)
+    {
+        var findings = new List<string>();
+        if (telemetry.Count == 0 || frameTimes.Count == 0 || medianFrameTime <= 0)
+            return (null, findings);
+
+        double threshold = Math.Max(medianFrameTime * 2.0, 1.0);
+        var counts = new int[telemetry.Count];
+        var sums = new double[telemetry.Count];
+        var maxes = new double[telemetry.Count];
+        double elapsedSeconds = 0;
+        foreach (double frameMs in frameTimes)
+        {
+            int bucket = (int)Math.Floor(elapsedSeconds);
+            elapsedSeconds += frameMs / 1000d;
+            if (bucket < 0 || bucket >= telemetry.Count) continue;
+            counts[bucket]++;
+            sums[bucket] += frameMs;
+            if (frameMs > maxes[bucket]) maxes[bucket] = frameMs;
+        }
+
+        var slowSeconds = new List<(int Index, int Frames, double AverageMs, double MaxMs)>();
+        for (int i = 0; i < telemetry.Count; i++)
+        {
+            if (counts[i] == 0) continue;
+            double avg = sums[i] / counts[i];
+            if (maxes[i] >= threshold || (counts[i] >= 5 && avg >= medianFrameTime * 1.5))
+                slowSeconds.Add((i, counts[i], avg, maxes[i]));
+        }
+
+        if (slowSeconds.Count == 0)
+            return ($"Выраженных секундных просадок не обнаружено (медиана кадра {medianFrameTime:F1} мс, порог {threshold:F1} мс).", findings);
+
+        double? avgGameCpu = Average(telemetry.Select(sample => sample.GameCpuPercent));
+        double? avgSystemCpu = Average(telemetry.Select(sample => sample.SystemCpuPercent));
+        double? avgGameGpu = Average(telemetry.Select(sample => sample.GameGpuEnginePercent));
+        double? avgSystemGpu = Average(telemetry.Select(sample => sample.SystemGpuBusyPercent));
+        double? avgGpuLoad = Average(telemetry.Select(sample => sample.GpuLoadPercent));
+        double? avgGpuClock = Average(telemetry.Select(sample => sample.GpuClockMhz));
+        double? avgGpuPower = Average(telemetry.Select(sample => sample.GpuPowerWatts));
+
+        var entries = new List<(string Category, string Evidence, double MaxMs, int Second)>();
+        foreach (var slow in slowSeconds)
+        {
+            var sample = telemetry[slow.Index];
+            double gameCpu = sample.GameCpuPercent ?? 0;
+            double systemCpu = sample.SystemCpuPercent ?? 0;
+            double gameGpu = sample.GameGpuEnginePercent ?? 0;
+            double systemGpu = sample.SystemGpuBusyPercent ?? 0;
+            double gpuLoad = sample.GpuLoadPercent ?? 0;
+            double gpuTemperature = sample.GpuTemperatureC ?? 0;
+            double hotspot = sample.GpuHotspotTemperatureC ?? 0;
+            double gpuClock = sample.GpuClockMhz ?? 0;
+            double gpuPower = sample.GpuPowerWatts ?? 0;
+            double systemMemory = sample.SystemMemoryPercent ?? 0;
+
+            bool gpuHot = gpuTemperature >= 88 || hotspot >= 102;
+            bool clockDrop = avgGpuClock.HasValue && gpuClock > 0 && gpuClock < avgGpuClock.Value * 0.88
+                && (gpuHot || (avgGpuPower.HasValue && gpuPower > 0 && gpuPower < avgGpuPower.Value * 0.85));
+            bool gpuHigh = gameGpu >= 90 || systemGpu >= 90 || gpuLoad >= 90
+                || (avgGameGpu.HasValue && gameGpu >= avgGameGpu.Value + 12 && gameGpu >= 60)
+                || (avgSystemGpu.HasValue && systemGpu >= avgSystemGpu.Value + 12 && systemGpu >= 60);
+            bool cpuHigh = systemCpu >= 85
+                || (avgSystemCpu.HasValue && systemCpu >= avgSystemCpu.Value + 15 && systemCpu >= 50)
+                || (gameCpu >= 20 && avgGameCpu.HasValue && gameCpu >= avgGameCpu.Value * 1.25 + 3)
+                || gameCpu >= 75;
+            bool memoryHigh = systemMemory >= 90;
+
+            string category;
+            if (clockDrop || gpuHot) category = "нагрев или снижение частоты GPU";
+            else if (gpuHigh) category = "загрузка GPU";
+            else if (cpuHigh) category = "загрузка CPU или фоновый процесс";
+            else if (memoryHigh) category = "давление на ОЗУ";
+            else category = "неопределённо";
+
+            var evidence = new List<string>();
+            if (gameGpu > 0) evidence.Add($"GPU игры {gameGpu:F0}%");
+            if (systemGpu > 0 && Math.Abs(systemGpu - gameGpu) > 0.5) evidence.Add($"GPU системы {systemGpu:F0}%");
+            if (gpuTemperature > 0) evidence.Add($"температура GPU {gpuTemperature:F0} °C");
+            if (hotspot > 0) evidence.Add($"hotspot {hotspot:F0} °C");
+            if (gpuClock > 0) evidence.Add($"частота {gpuClock:F0} МГц");
+            if (gameCpu > 0) evidence.Add($"CPU игры {gameCpu:F0}%");
+            if (systemCpu > 0) evidence.Add($"CPU системы {systemCpu:F0}%");
+            if (systemMemory > 0) evidence.Add($"ОЗУ {systemMemory:F0}%");
+            if (evidence.Count == 0) evidence.Add("явного скачка доступных счётчиков нет");
+            entries.Add((category, string.Join(", ", evidence), slow.MaxMs, slow.Index + 1));
+        }
+
+        foreach (var entry in entries.OrderByDescending(item => item.MaxMs).Take(3))
+            findings.Add($"Просадка около {entry.Second} с: кадр {entry.MaxMs:F1} мс при медиане {medianFrameTime:F1} мс; {entry.Evidence}.");
+
+        var dominant = entries
+            .Where(entry => entry.Category != "неопределённо")
+            .GroupBy(entry => entry.Category)
+            .OrderByDescending(group => group.Count())
+            .ThenByDescending(group => group.Max(item => item.MaxMs))
+            .FirstOrDefault();
+        if (dominant == null)
+            return ("Просадки есть, но доступные секундные счётчики не показали явной причины. Проверьте загрузку отдельного ядра CPU, диск, сеть, компиляцию шейдеров и фоновые процессы.", findings);
+
+        return ($"Вероятная причина просадок: {dominant.Key} — совпало с {dominant.Count()} из {entries.Count} медленных секунд. Это корреляция по доступным секундным счётчикам, а не доказательство.", findings);
+    }
+
+    public static FrameTimeBenchmarkResult AggregateRuns(IReadOnlyList<FrameTimeBenchmarkResult> results)
+    {
+        if (results == null || results.Count == 0)
+            throw new ArgumentException("Нет прогонов для объединения.", nameof(results));
+        if (results.Count == 1)
+            return results[0];
+
+        var runFps = results.Select(result => result.AverageFps).Where(double.IsFinite).ToArray();
+        var medianRunFps = runFps.Length == 0 ? 0 : Percentile(runFps.OrderBy(value => value).ToArray(), 0.5);
+        var spread = runFps.Length > 1 && medianRunFps > 0
+            ? (runFps.Max() - runFps.Min()) / medianRunFps * 100d
+            : 0d;
+        var first = results[0];
+        var last = results[results.Count - 1];
+        var totalSamples = results.Sum(result => result.SampleCount);
+        var totalStutter = results.Sum(result => result.StutterFrameCount);
+        var analysisFindings = new List<string>();
+        for (int index = 0; index < results.Count; index++)
+        {
+            var runFindings = results[index].AnalysisFindings;
+            if (runFindings == null) continue;
+            foreach (var finding in runFindings.Take(3))
+                analysisFindings.Add($"Прогон {index + 1}: {finding}");
+        }
+        analysisFindings = analysisFindings.Take(9).ToList();
+        string? primaryDiagnosis = results
+            .Select(result => result.PrimaryDiagnosis)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .GroupBy(value => value!, StringComparer.Ordinal)
+            .OrderByDescending(group => group.Count())
+            .Select(group => group.Key)
+            .FirstOrDefault();
+        string? diagnosisExplanation = results
+            .Select(result => result.DiagnosisExplanation)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .GroupBy(value => value!, StringComparer.Ordinal)
+            .OrderByDescending(group => group.Count())
+            .Select(group => group.Key)
+            .FirstOrDefault();
+        string? diagnosisConfidence = results
+            .Select(result => result.DiagnosisConfidence)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .OrderBy(value => value == "высокая" ? 0 : value == "средняя" ? 1 : 2)
+            .FirstOrDefault();
+        var recommendations = results
+            .SelectMany(result => result.Recommendations ?? Array.Empty<BenchmarkRecommendation>())
+            .GroupBy(recommendation => recommendation.Title, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .Take(6)
+            .ToList();
+
+        return new FrameTimeBenchmarkResult
+        {
+            SourceFileName = $"{first.SourceFileName} (+{results.Count - 1})",
+            SampleCount = totalSamples,
+            AverageFps = medianRunFps,
+            OnePercentLowFps = MedianOf(results.Select(result => result.OnePercentLowFps)),
+            PointOnePercentLowFps = MedianOf(results.Select(result => result.PointOnePercentLowFps)),
+            MedianFps = MedianOf(results.Select(result => result.MedianFps)),
+            AverageFrameTimeMs = MedianOf(results.Select(result => result.AverageFrameTimeMs)),
+            P95FrameTimeMs = MedianOf(results.Select(result => result.P95FrameTimeMs)),
+            P99FrameTimeMs = MedianOf(results.Select(result => result.P99FrameTimeMs)),
+            P999FrameTimeMs = MedianOf(results.Select(result => result.P999FrameTimeMs)),
+            FrameTimeStdDevMs = MedianOf(results.Select(result => result.FrameTimeStdDevMs)),
+            StutterFrameCount = totalStutter,
+            StutterPercent = totalSamples > 0 ? 100d * totalStutter / totalSamples : 0d,
+            CapturedAtLocal = last.CapturedAtLocal,
+            ExecutableName = last.ExecutableName,
+            ProcessId = last.ProcessId,
+            TelemetryFilePath = last.TelemetryFilePath,
+            DurationSeconds = last.DurationSeconds,
+            RunsCount = results.Count,
+            RunSpreadPercent = spread,
+            MinRunFps = runFps.Length > 0 ? runFps.Min() : null,
+            MaxRunFps = runFps.Length > 0 ? runFps.Max() : null,
+            GpuAdapterName = last.GpuAdapterName ?? first.GpuAdapterName,
+            ScreenResolution = last.ScreenResolution ?? first.ScreenResolution,
+            RefreshRateHz = last.RefreshRateHz ?? first.RefreshRateHz,
+            WindowsVersion = last.WindowsVersion ?? first.WindowsVersion,
+            PrimaryDiagnosis = primaryDiagnosis,
+            AnalysisFindings = analysisFindings.Count > 0 ? analysisFindings : null,
+            DiagnosisExplanation = diagnosisExplanation,
+            DiagnosisConfidence = diagnosisConfidence,
+            Recommendations = recommendations.Count > 0 ? recommendations : null,
+            AverageGameCpuPercent = MedianNullable(results.Select(result => result.AverageGameCpuPercent)),
+            AverageGameWorkingSetMb = MedianNullable(results.Select(result => result.AverageGameWorkingSetMb)),
+            AverageGamePrivateMemoryMb = MedianNullable(results.Select(result => result.AverageGamePrivateMemoryMb)),
+            AverageSystemCpuPercent = MedianNullable(results.Select(result => result.AverageSystemCpuPercent)),
+            AverageSystemMemoryPercent = MedianNullable(results.Select(result => result.AverageSystemMemoryPercent)),
+            AverageSystemUsedMemoryGb = MedianNullable(results.Select(result => result.AverageSystemUsedMemoryGb)),
+            AverageGameGpuBusyMs = MedianNullable(results.Select(result => result.AverageGameGpuBusyMs)),
+            AverageGameGpuEnginePercent = MedianNullable(results.Select(result => result.AverageGameGpuEnginePercent)),
+            AverageSystemGpuBusyPercent = MedianNullable(results.Select(result => result.AverageSystemGpuBusyPercent)),
+            AverageGameDedicatedGpuMemoryMb = MedianNullable(results.Select(result => result.AverageGameDedicatedGpuMemoryMb)),
+            AverageGameSharedGpuMemoryMb = MedianNullable(results.Select(result => result.AverageGameSharedGpuMemoryMb)),
+            AverageGpuTemperatureC = MedianNullable(results.Select(result => result.AverageGpuTemperatureC)),
+            AverageGpuHotspotTemperatureC = MedianNullable(results.Select(result => result.AverageGpuHotspotTemperatureC)),
+            AverageGpuMemoryTemperatureC = MedianNullable(results.Select(result => result.AverageGpuMemoryTemperatureC)),
+            AverageGpuPowerWatts = MedianNullable(results.Select(result => result.AverageGpuPowerWatts)),
+            AverageGpuClockMhz = MedianNullable(results.Select(result => result.AverageGpuClockMhz)),
+            AverageGpuFanPercent = MedianNullable(results.Select(result => result.AverageGpuFanPercent)),
+            AverageGpuLoadPercent = MedianNullable(results.Select(result => result.AverageGpuLoadPercent)),
+            TelemetrySampleCount = results.Sum(result => result.TelemetrySampleCount)
+        };
+    }
+
+    private static double MedianOf(IEnumerable<double> values)
+    {
+        var array = values.Where(double.IsFinite).OrderBy(value => value).ToArray();
+        return array.Length == 0 ? 0 : Percentile(array, 0.5);
+    }
+
+    private static double? MedianNullable(IEnumerable<double?> values)
+    {
+        var array = values.Where(value => value.HasValue && double.IsFinite(value.Value))
+            .Select(value => value!.Value)
+            .OrderBy(value => value)
+            .ToArray();
+        return array.Length == 0 ? null : Percentile(array, 0.5);
     }
 
     private static double Percentile(IReadOnlyList<double> values, double percentile)
