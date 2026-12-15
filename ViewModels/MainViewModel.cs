@@ -381,7 +381,7 @@ public class MainViewModel : ObservableObject
     }
     private bool _isBenchmarkCapturing;
     public bool IsBenchmarkCapturing { get => _isBenchmarkCapturing; private set => SetField(ref _isBenchmarkCapturing, value); }
-    private string _benchmarkStatus = "Выберите EXE игры и длительность захвата.";
+    private string _benchmarkStatus = "Выберите приложение из списка или запустите автомонитор.";
     public string BenchmarkStatus { get => _benchmarkStatus; private set => SetField(ref _benchmarkStatus, value); }
     private int _benchmarkDurationSeconds = 60;
     public int BenchmarkDurationSeconds { get => _benchmarkDurationSeconds; set => SetField(ref _benchmarkDurationSeconds, Math.Clamp(value, 15, 600)); }

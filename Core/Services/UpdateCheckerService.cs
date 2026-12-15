@@ -31,7 +31,12 @@ public static class UpdateCheckerService
         get
         {
             var version = typeof(UpdateCheckerService).Assembly.GetName().Version;
-            return version == null ? "0.0.0" : $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
+            if (version == null) return "0.0.0";
+            int major = Math.Max(0, version.Major);
+            int minor = Math.Max(0, version.Minor);
+            int build = Math.Max(0, version.Build);
+            int revision = Math.Max(0, version.Revision);
+            return revision > 0 ? $"{major}.{minor}.{build}.{revision}" : $"{major}.{minor}.{build}";
         }
     }
 

@@ -73,7 +73,7 @@ public static class SystemHealthService
             // 4. Формирование понятного объективного статуса
             if (finalScore >= 90)
             {
-                report.StatusText = "Система в превосходном состоянии: системные твики активны, фоновый мусор отсутствует.";
+                report.StatusText = $"Оценка {finalScore} из 100: активно {activeTweaks} из {totalTweaks} твиков, отключено {disabledServices} служб.";
             }
             else if (finalScore >= 75)
             {
