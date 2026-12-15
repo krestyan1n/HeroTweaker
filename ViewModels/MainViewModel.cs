@@ -3522,6 +3522,64 @@ public class MainViewModel : ObservableObject
         if (isFeatured) DashboardTweaks.Add(vm);
     }
 
+    private void MultiRegTweak(
+        string id,
+        string name,
+        string desc,
+        string cat,
+        IReadOnlyList<MultiRegistryValue> values,
+        bool isFeatured = false,
+        RiskLevel risk = RiskLevel.Safe,
+        string userWhy = "",
+        string techWhy = "",
+        string rebootReq = "Мгновенно")
+    {
+        if (_allTweaks.Any(t => t.Id == id)) return;
+
+        var tweak = new MultiRegistryTweak(id, name, desc, cat, values);
+
+        Func<Task> revertAction = () => tweak.RollbackAsync();
+
+        Func<TransactionRecord?> snapshotFunc = () =>
+        {
+            var r = new TransactionRecord { TweakId = id, TweakName = name, Category = cat };
+            foreach (var value in values)
+            {
+                try
+                {
+                    var s = TransactionManager.CreateRegistrySnapshot(value.Hive, value.SubKey, value.ValueName);
+                    if (s != null) r.Snapshots.Add(s);
+                }
+                catch { }
+            }
+            return r;
+        };
+
+        var lines = new List<string>();
+        foreach (var value in values)
+        {
+            string hive = value.Hive == RegistryHive.LocalMachine ? "HKLM" : "HKCU";
+            lines.Add($"{hive}\\{value.SubKey}\nПараметр: {value.ValueName} = {value.TargetValue}");
+        }
+        if (!string.IsNullOrWhiteSpace(techWhy)) lines.Add(techWhy);
+        string techFull = string.Join("\n", lines).Trim();
+
+        var vm = new TweakViewModel(tweak, revertAction, snapshotFunc, isFeatured, risk)
+        {
+            UserWhy = string.IsNullOrWhiteSpace(userWhy) ? desc : userWhy,
+            TechDetails = techFull,
+            RebootText = rebootReq,
+            OnPendingStateChanged = () =>
+            {
+                OnPropertyChanged(nameof(PendingCount));
+                OnPropertyChanged(nameof(HasPendingChanges));
+            }
+        };
+
+        _allTweaks.Add(vm);
+        if (isFeatured) DashboardTweaks.Add(vm);
+    }
+
     private void RegisterTweaks()
     {
         _allTweaks.Clear();
@@ -3629,6 +3687,70 @@ public class MainViewModel : ObservableObject
             userWhy: "Убирает синее предупреждающее окно при первом запуске скачанных exe-файлов и устраняет задержку запуска программ без цифровой подписи.",
             techWhy: "EnableSmartScreen = 0. Отключает отправку хешей исполняемых файлов (SHA-256) в сервис SmartScreen Reputation Service.");
 
+        RegTweak("tips_suggestions_off", "Отключить подсказки и предложения Windows", "Убирает всплывающие советы и рекомендации Windows, которые появляются во время работы.", "Приватность",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338389Enabled", 0, 1,
+            userWhy: "Windows перестаёт показывать периодические подсказки, советы и предложения по использованию системы.",
+            techWhy: "ContentDeliveryManager: SubscribedContent-338389Enabled = 0. Отключает подписку на подсказки и предложения для текущего пользователя; не затрагивает персонализацию по диагностическим данным (DisableTailoredExperiencesWithDiagnosticData).");
+
+        RegTweak("suggested_apps_off", "Запретить автоматическую установку предлагаемых приложений", "Отключает тихую установку рекомендованных приложений из Microsoft Store в фоне.", "Приватность",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SilentInstalledAppsEnabled", 0, 1,
+            userWhy: "Windows больше не будет автоматически скачивать и устанавливать предложенные приложения без вашего участия.",
+            techWhy: "ContentDeliveryManager: SilentInstalledAppsEnabled = 0. Запрещает тихую установку рекомендованных приложений для текущего пользователя; дополняет политику DisableWindowsConsumerFeatures.");
+
+        RegTweak("clipboard_history_off", "Отключить историю буфера обмена", "Выключает журнал буфера обмена Windows (Win+V).", "Приватность",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Clipboard", "EnableClipboardHistory", 0, 1,
+            userWhy: "Скопированные данные больше не накапливаются в истории буфера обмена. Обычное копирование и вставка продолжают работать.",
+            techWhy: "Clipboard: EnableClipboardHistory = 0. Отключает локальный журнал буфера обмена; синхронизация между устройствами управляется отдельным параметром AllowCrossDeviceClipboard.");
+
+        RegTweak("explorer_sync_ads_off", "Отключить рекламные уведомления в Проводнике", "Убирает сервисные и рекламные уведомления облачных провайдеров в Проводнике.", "Приватность",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowSyncProviderNotifications", 0, 1,
+            userWhy: "В Проводнике перестают появляться баннеры и подсказки облачных сервисов, например предложения OneDrive и Office.",
+            techWhy: "Explorer\\Advanced: ShowSyncProviderNotifications = 0. Отключает уведомления sync provider в оболочке Проводника.",
+            rebootReq: "Требуется перезапуск Проводника");
+
+        RegTweak("recent_docs_off", "Отключить недавние файлы в Пуске и Jump List", "Убирает список недавно открытых документов из меню Пуск, списков перехода и Проводника.", "Приватность",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackDocs", 0, 1,
+            userWhy: "Windows перестаёт учитывать и показывать недавно открытые файлы. Настройки приватности и существующие файлы при этом не удаляются.",
+            techWhy: "Explorer\\Advanced: Start_TrackDocs = 0. Отключает учёт недавних документов в меню Пуск, Jump List и Проводнике для текущего пользователя.",
+            rebootReq: "Требуется перезапуск Проводника");
+
+        RegTweak("copilot_disable", "Отключить Windows Copilot", "Отключает встроенного помощника Copilot в Windows 11. На старых сборках политика может не действовать.", "Приватность",
+            RegistryHive.CurrentUser, @"Software\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, 0,
+            delKey: true,
+            userWhy: "Встроенный Copilot перестаёт открываться в интерфейсе Windows. Требуется Windows 11 23H2 или новее; на старых сборках параметр не используется.",
+            techWhy: "WindowsCopilot: TurnOffWindowsCopilot = 1 (DWORD). Политика отключает Windows Copilot для текущего пользователя; при откате значение удаляется.",
+            rebootReq: "После выхода из сеанса или перезагрузки");
+
+        RegTweak("recall_disable", "Отключить Windows Recall", "Отключает сохранение снимков Recall в Windows 11 24H2+ на устройствах Copilot+.", "Приватность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableAIDataAnalysis", 1, 0,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "Политика запрещает Windows Recall сохранять периодические снимки активности. На устройствах без поддержки Recall или на старых сборках параметр не действует.",
+            techWhy: "WindowsAI: DisableAIDataAnalysis = 1 (DWORD). Отключает анализ данных и снимки Recall для устройства; при откате значение удаляется.",
+            rebootReq: "Требуется перезагрузка ПК");
+
+        RegTweak("camera_apps_deny", "Запретить приложениям доступ к камере", "Запрещает приложениям использовать камеру через политику конфиденциальности Windows.", "Приватность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessCamera", 2, 0,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "Все приложения теряют доступ к камере на уровне политики Windows. Это может нарушить работу видеозвонков, камеры и приложений записи видео.",
+            techWhy: "AppPrivacy: LetAppsAccessCamera = 2 (Force Deny). Политика действует для приложений Windows; при откате значение удаляется и возвращается управление пользователем.",
+            rebootReq: "После перезапуска приложения или перезагрузки");
+
+        RegTweak("microphone_apps_deny", "Запретить приложениям доступ к микрофону", "Запрещает приложениям использовать микрофон через политику конфиденциальности Windows.", "Приватность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessMicrophone", 2, 0,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "Все приложения теряют доступ к микрофону на уровне политики Windows. Это может нарушить работу звонков, Discord, OBS и голосового ввода.",
+            techWhy: "AppPrivacy: LetAppsAccessMicrophone = 2 (Force Deny). Политика действует для приложений Windows; при откате значение удаляется и возвращается управление пользователем.",
+            rebootReq: "После перезапуска приложения или перезагрузки");
+
+        RegTweak("recent_programs_off", "Отключить недавние программы в Пуске", "Убирает список недавно запущенных приложений из меню «Пуск».", "Приватность",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackProgs", 0, 1,
+            userWhy: "Windows перестаёт учитывать и показывать недавно запущенные программы в меню «Пуск».",
+            techWhy: "Explorer\\Advanced: Start_TrackProgs = 0. Отключает учёт недавних приложений в меню «Пуск» для текущего пользователя; не затрагивает список недавних документов Start_TrackDocs.",
+            rebootReq: "Требуется перезапуск Проводника");
+
         // 2. ПРОИЗВОДИТЕЛЬНОСТЬ И ИГРЫ
         RegTweak("uac_silent_admin", "Убирать запрос UAC для администратора", "Автоматически одобряет запрос повышения прав от приложений. Обычные программы без запроса не принудительно запускаются от администратора.", "Производительность",
             RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", 0, 5,
@@ -3654,10 +3776,15 @@ public class MainViewModel : ObservableObject
             userWhy: "Устраняет скрытый лимит Windows, сдерживающий передачу сетевых пакетов во время прослушивания музыки, стриминга в Discord или видео.",
             techWhy: "NetworkThrottlingIndex = 0xFFFFFFFF (Disabled). Отключает драйверное ограничение стека NDIS на 10 пакетов/мс для мультимедийных сессий.");
 
-        RegTweak("game_scheduler_priority", "Повысить приоритет GPU в играх", "Назначает играм максимальный приоритет планировщика графики.", "Производительность",
-            RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "GPU Priority", 8, 8,
+        MultiRegTweak("game_scheduler_priority", "Повысить приоритет GPU в играх", "Назначает играм максимальный приоритет планировщика графики.", "Производительность",
+            new[]
+            {
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "GPU Priority", 8, 8),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "Priority", 6, 2),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games", "Scheduling Category", "High", "Medium")
+            },
             userWhy: "Видеокарта в первую очередь обрабатывает кадры запущенной игры, уменьшая статтеры и микрофризы от фоновых окон.",
-            techWhy: "Tasks\\Games: GPU Priority = 8, Priority = 6, Scheduling Category = High. Переводит D3D/Vulkan контекст в приоритетный планировщик WDDM.");
+            techWhy: "Tasks\\Games: GPU Priority = 8, Priority = 6, Scheduling Category = High. Переводит D3D/Vulkan контекст в приоритетный планировщик WDDM; при откате возвращаются 8 / 2 / Medium.");
 
         RegTweak("gamedvr_disable", "Отключить Xbox Game DVR", "Выключает фоновый захват экрана в играх, устраняя статтеры.", "Производительность",
             RegistryHive.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", 0, 1,
@@ -3789,6 +3916,54 @@ public class MainViewModel : ObservableObject
             userWhy: "Звук в Discord, играх и наушниках не будет заикаться или трещать, когда процессор нагружен на 100% тяжелой игрой или компиляцией.",
             techWhy: "Tasks\\Audio: Background Only = 'False', Scheduling Category = 'High'. Гарантирует повышенный приоритет потокам аудио-движка WASAPI в планировщике.");
 
+        RegTweak("startup_delay_disable", "Убрать задержку запуска автозагрузки", "Отключает стандартную задержку перед запуском программ из автозагрузки после входа в Windows.", "Производительность",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec", 0, 0,
+            delKey: true,
+            userWhy: "Программы автозагрузки запускаются сразу после входа в систему, без начальной задержки Explorer.",
+            techWhy: "Explorer\\Serialize: StartupDelayInMSec = 0 (DWORD). Убирает стандартную задержку планировщика автозагрузки; при откате значение удаляется, чтобы вернуть поведение по умолчанию.",
+            rebootReq: "После выхода из сеанса или перезапуска Проводника");
+
+        MultiRegTweak("mouse_accel_disable", "Отключить ускорение мыши", "Отключает ускорение указателя и функцию «Повысить точность установки указателя».", "Производительность",
+            new[]
+            {
+                new MultiRegistryValue(RegistryHive.CurrentUser, @"Control Panel\Mouse", "MouseSpeed", "0", "1"),
+                new MultiRegistryValue(RegistryHive.CurrentUser, @"Control Panel\Mouse", "MouseThreshold1", "0", "6"),
+                new MultiRegistryValue(RegistryHive.CurrentUser, @"Control Panel\Mouse", "MouseThreshold2", "0", "10")
+            },
+            userWhy: "Указатель движется линейно в зависимости от перемещения мыши, без программного ускорения Windows. В играх с Raw Input параметр не влияет на прицеливание.",
+            techWhy: "Control Panel\\Mouse: MouseSpeed = '0', MouseThreshold1 = '0', MouseThreshold2 = '0' (REG_SZ). Отключает Enhance Pointer Precision; при откате возвращаются значения 1/6/10.",
+            rebootReq: "После выхода из сеанса или перезагрузки");
+
+        RegTweak("wait_to_kill_app_timeout", "Ускорить закрытие приложений при выключении", "Сокращает ожидание ответа приложений перед завершением работы до 2 секунд.", "Производительность",
+            RegistryHive.CurrentUser, @"Control Panel\Desktop", "WaitToKillAppTimeout", "2000", "5000",
+            risk: RiskLevel.Advanced,
+            userWhy: "Windows быстрее завершает приложения при выключении и перезагрузке, не ожидая стандартные 5 секунд. Несохранённые данные в зависших программах могут быть потеряны.",
+            techWhy: "Control Panel\\Desktop: WaitToKillAppTimeout = '2000' (мс, вместо '5000'). Уменьшает тайм-аут завершения приложений; не меняет WaitToKillServiceTimeout для служб.",
+            rebootReq: "Применяется при следующем выключении ПК");
+
+        RegTweak("drag_full_windows_off", "Отключить отображение содержимого окон при перетаскивании", "При перемещении окна показывается только его рамка, без перерисовки содержимого.", "Производительность",
+            RegistryHive.CurrentUser, @"Control Panel\Desktop", "DragFullWindows", "0", "1",
+            userWhy: "Перетаскивание окон требует меньше ресурсов GPU и CPU, что заметнее на слабых ПК и в виртуальных машинах.",
+            techWhy: "Control Panel\\Desktop: DragFullWindows = '0' (REG_SZ). Отключает полную перерисовку содержимого окна при перемещении; применяется после входа в сеанс.",
+            rebootReq: "После выхода из сеанса");
+
+        RegTweak("maintenance_disable", "Отключить автоматическое обслуживание Windows", "Запрещает запуск плановых задач обслуживания Windows (Maintenance).", "Производительность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\Maintenance", "MaintenanceDisabled", 1, 0,
+            risk: RiskLevel.Advanced,
+            userWhy: "Windows перестаёт запускать автоматическое обслуживание в простое: плановую оптимизацию и обслуживающие задачи. Подходит не всем; отключайте осознанно.",
+            techWhy: "Schedule\\Maintenance: MaintenanceDisabled = 1 (DWORD). Отключает выполнение задач автоматического обслуживания; при откате возвращается 0.",
+            rebootReq: "Требуется перезагрузка ПК");
+
+        MultiRegTweak("game_mode_off", "Отключить игровой режим Windows", "Отключает автоматическое включение игрового режима Windows для запущенных игр.", "Производительность",
+            new[]
+            {
+                new MultiRegistryValue(RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 0, 1),
+                new MultiRegistryValue(RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AllowAutoGameMode", 0, 1)
+            },
+            userWhy: "Windows перестаёт автоматически включать игровой режим. Влияние зависит от игры; параметр можно вернуть в любой момент.",
+            techWhy: "HKCU\\Software\\Microsoft\\GameBar: AutoGameModeEnabled = 0, AllowAutoGameMode = 0 (DWORD). При откате возвращаются значения 1.",
+            rebootReq: "Применяется при следующем запуске игры");
+
         // 3. СЛУЖБЫ
         SrvTweak("service_diagtrack", "Отключить службу телеметрии (DiagTrack)", "Останавливает службу сбора и фоновой отправки телеметрии.", "DiagTrack", 2,
             isFeatured: false,
@@ -3807,10 +3982,6 @@ public class MainViewModel : ObservableObject
         SrvTweak("service_wersvc", "Отключить регистрацию ошибок (WerSvc)", "Блокирует сбор дампов и отправку отчетов о сбоях в Microsoft.", "WerSvc", 3,
             userWhy: "При вылете программы система больше не висит по несколько минут, собирая тяжелые файлы отчетов на диск.",
             techWhy: "Служба Windows Error Reporting (WerSvc). Предотвращает сохранение минидампов и обращение к серверам Watson.");
-
-        SrvTweak("service_remotereg", "Отключить службу удаленного реестра", "Блокирует удаленный сетевой доступ к системному реестру.", "RemoteRegistry", 4,
-            userWhy: "Повышает безопасность ПК: никто в локальной сети не сможет дистанционно просматривать или изменять ваши настройки.",
-            techWhy: "RemoteRegistry (regsvc.dll). Отключает RPC-эндпоинт удаленного вызова WinReg для внешних подключений.");
 
         SrvTweak("service_spooler", "Отключить диспетчер печати (Spooler)", "Если у вас нет принтера, служба не нужна и только занимает память.", "Spooler", 2,
             userWhy: "Если к компьютеру не подключен принтер, служба печати абсолютно бесполезна и только потребляет оперативную память.",
@@ -3853,6 +4024,30 @@ public class MainViewModel : ObservableObject
             risk: RiskLevel.Advanced,
             userWhy: "Если вы входите в систему по обычному паролю или PIN-коду без сканера отпечатка пальца и камеры распознавания лица.",
             techWhy: "WbioSrvc (Windows Biometric Service). Управляет биометрическими адаптерами WBF (Windows Biometric Framework).");
+
+        SrvTweak("service_wisvc", "Отключить службу Windows Insider", "Останавливает службу Windows Insider, если вы не участвуете в программе предварительной оценки.", "wisvc", 3,
+            userWhy: "Служба проверки участия в программе Windows Insider не нужна, если вы не получаете предварительные сборки Windows.",
+            techWhy: "Служба Win32: wisvc (Windows Insider Service). Режим запуска переводится в Disabled (Start=4, по умолчанию Manual/3).");
+
+        SrvTweak("service_xblgamesave", "Отключить сохранение игр Xbox (XblGameSave)", "Отключает службу облачных сохранений Xbox. Нужна для Xbox App и Game Pass.", "XblGameSave", 3,
+            risk: RiskLevel.Advanced,
+            userWhy: "Если вы не играете через Xbox App и Microsoft Store, служба облачных сохранений Xbox не используется.",
+            techWhy: "Служба Win32: XblGameSave (Xbox Live Game Save). Переводится в Disabled (Start=4, по умолчанию Manual/3).");
+
+        SrvTweak("service_xboxgipsvc", "Отключить службу аксессуаров Xbox (XboxGipSvc)", "Отключает поддержку аксессуаров Xbox через USB и Bluetooth. Нужна для геймпадов Xbox.", "XboxGipSvc", 3,
+            risk: RiskLevel.Advanced,
+            userWhy: "Служба нужна только при использовании геймпадов и аксессуаров Xbox; без них её можно отключить.",
+            techWhy: "Служба Win32: XboxGipSvc (Xbox Accessory Management Service). Переводится в Disabled (Start=4, по умолчанию Manual/3).");
+
+        SrvTweak("service_xboxnetapisvc", "Отключить сетевую службу Xbox (XboxNetApiSvc)", "Отключает сетевые функции Xbox Live. Может нарушить работу Xbox App, Game Pass и игр с Xbox Live.", "XboxNetApiSvc", 3,
+            risk: RiskLevel.Advanced,
+            userWhy: "Если вы не используете Xbox App, Game Pass и сетевые функции Xbox Live, служба не требуется.",
+            techWhy: "Служба Win32: XboxNetApiSvc (Xbox Live Networking Service). Переводится в Disabled (Start=4, по умолчанию Manual/3).");
+
+        SrvTweak("service_wmpnetworksvc", "Отключить сетевой обмен Media Player", "Отключает DLNA-сервер Windows Media Player, если вы не раздаёте медиа на ТВ и консоли.", "WMPNetworkSvc", 3,
+            risk: RiskLevel.Advanced,
+            userWhy: "Служба сетевого обмена Media Player нужна только для DLNA-раздачи музыки и видео на телевизоры, приставки и консоли.",
+            techWhy: "Служба Win32: WMPNetworkSvc (Windows Media Player Network Sharing Service). Переводится в Disabled (Start=4, по умолчанию Manual/3).");
 
         RegTweak("defender_disable", "Отключить Windows Defender", "Блокирует встроенный защитник. ВНИМАНИЕ: Требует ручного отключения 'Защиты от подделки' в настройках безопасности!", "Службы",
             RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows Defender", "DisableAntiSpyware", 1, 0,
@@ -3956,6 +4151,76 @@ public class MainViewModel : ObservableObject
             RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "SnapAssist", 0, 1,
             userWhy: "При наведении мыши на кнопку развертывания окна больше не выскакивает назойливая панель макетов экранов.",
             techWhy: "SnapAssist = 0. Отключает появление оверлея Win32 Flyout подсказок компоновщика Snap Layouts в Проводнике.");
+
+        RegTweak("autoplay_disable", "Отключить автовоспроизведение", "Запрещает Windows автоматически открывать окно автовоспроизведения и запускать обработчик подключённого носителя.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", 1, 0,
+            delKey: true,
+            userWhy: "При подключении флешки, внешнего диска или телефона не появляется окно автовоспроизведения и не запускается обработчик содержимого.",
+            techWhy: "Explorer\\AutoplayHandlers: DisableAutoplay = 1 (DWORD). Отключает автовоспроизведение для съёмных носителей и MTP-устройств в оболочке Explorer.");
+
+        RegTweak("taskbar_align_left", "Выровнять панель задач по левому краю (Windows 11)", "Переносит кнопки панели задач из центра к левому краю экрана. Только Windows 11.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarAl", 0, 1,
+            userWhy: "Панель задач располагается привычным образом слева, как в Windows 10. На Windows 10 параметр не используется.",
+            techWhy: "Explorer\\Advanced: TaskbarAl = 0 (DWORD). Переключает выравнивание панели задач Windows 11 с центрального (1) на левое (0).",
+            rebootReq: "Требуется перезапуск Проводника");
+
+        RegTweak("taskview_button_off", "Скрыть кнопку «Представление задач»", "Убирает кнопку представления задач с панели задач. Сочетание Win+Tab продолжает работать.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowTaskViewButton", 0, 1,
+            userWhy: "Освобождает место на панели задач, если вы не пользуетесь кнопкой представления задач.",
+            techWhy: "Explorer\\Advanced: ShowTaskViewButton = 0 (DWORD). Скрывает кнопку Task View на панели задач; окно задач остаётся доступно по Win+Tab.",
+            rebootReq: "Требуется перезапуск Проводника");
+
+        RegTweak("aero_shake_disable", "Отключить Aero Shake", "Запрещает сворачивать все остальные окна встряхиванием активного окна.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "DisallowShaking", 1, 0,
+            userWhy: "Случайное движение мышью больше не сворачивает остальные открытые окна.",
+            techWhy: "Explorer\\Advanced: DisallowShaking = 1 (DWORD). Отключает жест Aero Shake в оболочке Проводника; при откате возвращается 0.",
+            rebootReq: "Требуется перезапуск Проводника");
+
+        RegTweak("navpane_all_folders", "Показывать все папки в панели навигации Проводника", "Показывает в левой панели Проводника все папки, а не только избранные.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "NavPaneShowAllFolders", 1, 0,
+            userWhy: "В дереве папок Проводника отображаются все каталоги, что удобно при частой работе с файлами.",
+            techWhy: "Explorer\\Advanced: NavPaneShowAllFolders = 1 (DWORD). Включает отображение всех папок в навигационной панели; при откате возвращается 0.",
+            rebootReq: "Требуется перезапуск Проводника");
+
+        RegTweak("quick_access_cloud_off", "Скрыть облачные файлы в «Быстром доступе»", "Убирает облачные файлы OneDrive из блока «Быстрый доступ» Проводника Windows 11.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowCloudFilesInQuickAccess", 0, 1,
+            userWhy: "В верхнем блоке Проводника перестают отображаться облачные файлы OneDrive. На Windows 10 параметр не используется.",
+            techWhy: "Explorer\\Advanced: ShowCloudFilesInQuickAccess = 0 (DWORD). Скрывает облачное содержимое в «Быстром доступе» Windows 11; при откате возвращается 1.",
+            rebootReq: "Требуется перезапуск Проводника");
+
+        RegTweak("start_iris_recommendations_off", "Убрать рекомендации в меню «Пуск»", "Скрывает блок рекомендованных файлов и приложений в меню «Пуск» Windows 11.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_IrisRecommendations", 0, 1,
+            userWhy: "В меню «Пуск» перестают показываться персональные рекомендации и предложенные элементы.",
+            techWhy: "Explorer\\Advanced: Start_IrisRecommendations = 0 (DWORD). Отключает блок рекомендаций меню «Пуск» в Windows 11 22H2+; при откате возвращается 1.",
+            rebootReq: "Требуется перезапуск Проводника");
+
+        RegTweak("ink_workspace_disable", "Отключить Windows Ink Workspace", "Убирает рабочую область Windows Ink, если вы не пользуетесь пером или графическим планшетом.", "Интерфейс",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\WindowsInkWorkspace", "AllowWindowsInkWorkspace", 0, 0,
+            delKey: true,
+            userWhy: "Если у вас нет пера или графического планшета, рабочая область Windows Ink не нужна.",
+            techWhy: "WindowsInkWorkspace: AllowWindowsInkWorkspace = 0 (Disabled). Политика отключает Windows Ink Workspace; при откате значение удаляется.",
+            rebootReq: "После выхода из сеанса или перезагрузки");
+
+        RegTweak("window_snap_disable", "Отключить прилипание окон Aero Snap", "Запрещает автоматическое прилипание окон к краям и половинам экрана.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Control Panel\Desktop", "WindowArrangementActive", "0", "1",
+            risk: RiskLevel.Advanced,
+            userWhy: "Окна перестают автоматически занимать половину экрана при перетаскивании к краю. На Windows 11 поведение зависит от сборки и может не отключить новые Snap Layouts.",
+            techWhy: "Control Panel\\Desktop: WindowArrangementActive = '0' (REG_SZ). Отключает классическое прилипание окон Aero Snap; при откате возвращается '1'.",
+            rebootReq: "После выхода из сеанса");
+
+        RegTweak("screen_saver_disable", "Отключить заставку", "Запрещает запуск экранной заставки в Windows.", "Интерфейс",
+            RegistryHive.CurrentUser, @"Control Panel\Desktop", "ScreenSaveActive", "0", "1",
+            userWhy: "Заставка не запускается и не прерывает работу за компьютером.",
+            techWhy: "Control Panel\\Desktop: ScreenSaveActive = '0' (REG_SZ). Отключает запуск заставки; при откате возвращается '1'.",
+            rebootReq: "После выхода из сеанса");
+
+        RegTweak("lock_screen_disable", "Отключить экран блокировки", "Убирает экран блокировки Windows. Подходит в основном для киосков и сценариев автозапуска.", "Интерфейс",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Personalization", "NoLockScreen", 1, 0,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "После блокировки или выхода из сеанса экран блокировки не показывается. Для обычного домашнего ПК это чаще не нужно.",
+            techWhy: "Personalization: NoLockScreen = 1 (DWORD). Политика отключает экран блокировки; при откате значение удаляется.",
+            rebootReq: "После выхода из сеанса или перезагрузки");
 
         // 5. ОБНОВЛЕНИЯ WINDOWS
         RegTweak("disable_driver_updates", "Запретить замену драйверов через WU", "Предотвращает автоматическую замену ваших драйверов GPU более старыми версиями от Microsoft.", "Обновления",
