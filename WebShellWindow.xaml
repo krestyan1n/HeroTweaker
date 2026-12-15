@@ -15,7 +15,7 @@
         <wv2:WebView2 x:Name="AppWebView" Visibility="Collapsed" DefaultBackgroundColor="#090D10" />
         <Border x:Name="BootstrapPanel" Background="#090D10" Padding="36">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="420">
-                <TextBlock Text="HERO / SYSTEM WORKBENCH" FontFamily="Cascadia Mono" FontSize="9" Foreground="#72D7C2" Margin="0,0,0,11" />
+                <TextBlock Text="HERO / SYSTEM WORKBENCH" FontFamily="Cascadia Mono" FontSize="12" Foreground="#72D7C2" Margin="0,0,0,11" />
                 <TextBlock Text="Подготовка интерфейса" FontSize="23" FontWeight="SemiBold" Foreground="#E7EDF2" Margin="0,0,0,9" />
                 <TextBlock x:Name="BootstrapStatus" Text="Проверка Microsoft Edge WebView2 Runtime…" Foreground="#9BAAB2" FontSize="12" TextWrapping="Wrap" />
                 <ProgressBar IsIndeterminate="True" Height="3" Margin="0,20,0,0" Foreground="#72D7C2" Background="#1A292D" BorderThickness="0" />

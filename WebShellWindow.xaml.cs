@@ -142,7 +142,9 @@ public partial class WebShellWindow : Window
             };
             core.WebMessageReceived += OnWebMessageReceived;
             _webViewInitialized = true;
-            core.Navigate($"https://{VirtualHost}/index.html");
+            try { await core.CallDevToolsProtocolMethodAsync("Network.clearBrowserCache", "{}"); } catch { }
+            var cacheKey = Uri.EscapeDataString(_viewModel.AppVersionDisplay ?? string.Empty);
+            core.Navigate($"https://{VirtualHost}/index.html?v={cacheKey}");
             AppWebView.Visibility = Visibility.Visible;
             BootstrapPanel.Visibility = Visibility.Collapsed;
 

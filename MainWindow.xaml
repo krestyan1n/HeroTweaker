@@ -750,7 +750,7 @@
                         </Border>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="HeroTweaker" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="{Binding AppVersionDisplay, StringFormat='SYSTEM OPTIMIZATION UTILITY  ·  v{0}'}" FontFamily="Cascadia Mono" FontSize="8.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,1,0,0"/>
+                            <TextBlock Text="{Binding AppVersionDisplay, StringFormat='SYSTEM OPTIMIZATION UTILITY  ·  v{0}'}" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,1,0,0"/>
                         </StackPanel>
                     </StackPanel>
 
@@ -758,24 +758,24 @@
                         <Border Background="#172126" BorderBrush="#34434A" BorderThickness="1" CornerRadius="9" Padding="9,5" Margin="0,0,7,0">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Width="6" Height="6" Fill="{DynamicResource CyanAccentBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="CPU" FontFamily="Cascadia Mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding RealTimeCpuUsage, StringFormat={}{0}%}" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="CPU" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding RealTimeCpuUsage, StringFormat={}{0}%}" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                             </StackPanel>
                         </Border>
                         <Border Background="#172126" BorderBrush="#34434A" BorderThickness="1" CornerRadius="9" Padding="9,5">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Width="6" Height="6" Fill="#F87171" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="RAM" FontFamily="Cascadia Mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,6,0"/>
-                                <TextBlock Text="{Binding RealTimeRamUsage, StringFormat={}{0}%}" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="RAM" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding RealTimeRamUsage, StringFormat={}{0}%}" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,12,0">
-                        <Button Content="{Binding UpdateActionText}" Command="{Binding CheckForUpdatesCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,5" Margin="0,0,5,0" FontSize="10.5" ToolTip="Проверить GitHub Releases и при наличии ZIP обновить приложение"/>
-                        <Button Content="История" Command="{Binding ToggleHistoryCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,5" Margin="0,0,5,0" FontSize="10.5"/>
-                        <Button Content="Бэкап ОС" Command="{Binding CreateRestorePointCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,5" Margin="0,0,5,0" FontSize="10.5"/>
-                        <Button Content="Explorer" Command="{Binding RestartExplorerCommand}" Style="{StaticResource CyanActionButtonStyle}" Padding="11,5" FontSize="10.5"/>
+                        <Button Content="{Binding UpdateActionText}" Command="{Binding CheckForUpdatesCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,5" Margin="0,0,5,0" FontSize="12" ToolTip="Проверить GitHub Releases и при наличии ZIP обновить приложение"/>
+                        <Button Content="История" Command="{Binding ToggleHistoryCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,5" Margin="0,0,5,0" FontSize="12"/>
+                        <Button Content="Бэкап ОС" Command="{Binding CreateRestorePointCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,5" Margin="0,0,5,0" FontSize="12"/>
+                        <Button Content="Explorer" Command="{Binding RestartExplorerCommand}" Style="{StaticResource CyanActionButtonStyle}" Padding="11,5" FontSize="12"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Stretch">
@@ -797,7 +797,7 @@
                         <StackPanel Grid.Column="0" Margin="20,5">
                             <Grid Margin="0,0,0,2">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="84"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="ОСНОВНОЕ" FontFamily="Cascadia Mono" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="ОСНОВНОЕ" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                                 <Button x:Name="NavDashboard" Content="Сводка" Tag="Информация" Command="{Binding SelectCategoryCommand}" CommandParameter="Информация" Style="{StaticResource TopNavButtonStyle}"/>
                                 <Button x:Name="NavDisk" Content="Диск" Tag="Диск" Command="{Binding SelectCategoryCommand}" CommandParameter="Диск" Style="{StaticResource TopNavButtonStyle}"/>
@@ -810,7 +810,7 @@
                             </Grid>
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="84"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="СИСТЕМА" FontFamily="Cascadia Mono" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="СИСТЕМА" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
                                 <Button x:Name="NavPrivacy" Content="Приватность" Tag="Приватность" Command="{Binding SelectCategoryCommand}" CommandParameter="Приватность" Style="{StaticResource TopNavButtonStyle}"/>
                                 <Button x:Name="NavPerformance" Content="Производительность" Tag="Производительность" Command="{Binding SelectCategoryCommand}" CommandParameter="Производительность" Style="{StaticResource TopNavButtonStyle}"/>
@@ -834,11 +834,11 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <Border Width="28" Height="28" Background="#17313D" CornerRadius="8" VerticalAlignment="Center">
-                                    <TextBlock Text="GPU" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="8" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <TextBlock Text="GPU" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <StackPanel Grid.Column="1" Margin="9,0" VerticalAlignment="Center">
-                                    <TextBlock Text="GPU OPTIMIZATION" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="9" Foreground="{DynamicResource CyanAccentBrush}"/>
-                                    <TextBlock Text="Аудит и профили производительности" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="GPU OPTIMIZATION" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                    <TextBlock Text="Аудит и профили производительности" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button x:Name="NavAmdGpu" Content="AMD" Tag="AMD GPU" Command="{Binding SelectCategoryCommand}" CommandParameter="AMD GPU" Style="{StaticResource GpuNavButtonStyle}" Visibility="{Binding HasAmdGpu, Converter={StaticResource BoolToVis}}"/>
@@ -869,20 +869,20 @@
                         </Border>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="HERO TWEAKER" FontSize="15" FontWeight="Black" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock Text="LOCAL SYSTEM CONSOLE" FontSize="8.5" Foreground="{DynamicResource CyanAccentBrush}" FontWeight="Bold" Margin="0,2,0,0"/>
+                            <TextBlock Text="LOCAL SYSTEM CONSOLE" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" FontWeight="Bold" Margin="0,2,0,0"/>
                         </StackPanel>
                     </StackPanel>
                     <Border Background="#171D1D" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="8,5" Margin="0,12,0,0">
                         <DockPanel>
                             <Ellipse Width="6" Height="6" Fill="#70C17A" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                            <TextBlock Text="{Binding AppVersionDisplay, StringFormat='NODE READY  //  v{0}'}" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Text="{Binding AppVersionDisplay, StringFormat='NODE READY  //  v{0}'}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </DockPanel>
                     </Border>
                 </StackPanel>
 
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
-                        <TextBlock Text="[  SYSTEM MODULES  ]" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="8,0,0,6"/>
+                        <TextBlock Text="[  SYSTEM MODULES  ]" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="8,0,0,6"/>
 
                         <Button Content="💻  Информация" Command="{Binding SelectCategoryCommand}" CommandParameter="Информация">
                             <Button.Style>
@@ -913,7 +913,7 @@
                             <Grid Width="180">
                             <TextBlock Text="💾  Диск" FontSize="13" HorizontalAlignment="Left"/>
                                 <Border Background="#302C393C" CornerRadius="8" Padding="5,1" HorizontalAlignment="Right">
-                                    <TextBlock Text="I/O" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                    <TextBlock Text="I/O" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
                                 </Border>
                             </Grid>
                         </Button>
@@ -988,7 +988,7 @@
                             </Button.Style>
                         </Button>
 
-                        <TextBlock Text="[  SYSTEM PROFILES  ]" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="8,14,0,6"/>
+                        <TextBlock Text="[  SYSTEM PROFILES  ]" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="8,14,0,6"/>
 
                         <Button Content="🔒  Приватность" Command="{Binding SelectCategoryCommand}" CommandParameter="Приватность">
                             <Button.Style>
@@ -1066,14 +1066,14 @@
                 <Border Grid.Row="2" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12,10" Margin="0,10,0,10">
                     <StackPanel>
                         <Grid Margin="0,0,0,4">
-                            <TextBlock Text="CPU LOAD" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                            <TextBlock Text="{Binding RealTimeCpuUsage, StringFormat='{}{0}%'}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right"/>
+                            <TextBlock Text="CPU LOAD" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                            <TextBlock Text="{Binding RealTimeCpuUsage, StringFormat='{}{0}%'}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right"/>
                         </Grid>
                         <ProgressBar Height="4" Value="{Binding RealTimeCpuUsage}" Maximum="100" Background="#182023" Foreground="{DynamicResource CyanAccentBrush}" BorderThickness="0" Margin="0,0,0,8"/>
 
                         <Grid Margin="0,0,0,4">
-                            <TextBlock Text="RAM USAGE" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                            <TextBlock Text="{Binding RealTimeRamUsage, StringFormat='{}{0}%'}" FontSize="10" FontWeight="Bold" Foreground="#F43F5E" HorizontalAlignment="Right"/>
+                            <TextBlock Text="RAM USAGE" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                            <TextBlock Text="{Binding RealTimeRamUsage, StringFormat='{}{0}%'}" FontSize="12" FontWeight="Bold" Foreground="#F43F5E" HorizontalAlignment="Right"/>
                         </Grid>
                         <ProgressBar Height="4" Value="{Binding RealTimeRamUsage}" Maximum="100" Background="#182023" Foreground="#F43F5E" BorderThickness="0"/>
                     </StackPanel>
@@ -1121,9 +1121,9 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="HERO TWEAKER  /  SYSTEM OPERATIONS" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
+                    <TextBlock Text="HERO TWEAKER  /  SYSTEM OPERATIONS" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
                     <TextBlock Text="{Binding SelectedCategory}" FontSize="26" FontWeight="Black" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0"/>
-                    <TextBlock Text="{Binding CategorySubtitle}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding CategorySubtitle}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="📋 История" Command="{Binding ToggleHistoryCommand}" Style="{StaticResource DarkCardButtonStyle}" Margin="0,0,6,0"/>
@@ -1145,7 +1145,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding LatestVersionTag, StringFormat='🚀 Доступна новая версия: {0}'}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="{Binding UpdateStatus}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,10,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding UpdateStatus}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,10,0" TextWrapping="Wrap"/>
                             <ProgressBar Height="4" Maximum="100" Value="{Binding UpdateProgress}" IsIndeterminate="{Binding IsUpdateChecking}" Visibility="{Binding IsUpdateInstalling, Converter={StaticResource BoolToVis}}" Margin="0,6,12,0" Background="#182023" Foreground="{DynamicResource CyanAccentBrush}" BorderThickness="0"/>
                         </StackPanel>
                         <Button Grid.Column="1" Content="Скачать и установить" Command="{Binding InstallUpdateCommand}" IsEnabled="{Binding CanInstallUpdate}" Style="{StaticResource CyanActionButtonStyle}" Padding="12,5" Margin="0,0,6,0"/>
@@ -1162,7 +1162,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding StatusMessage}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Система выполняет запрошенную операцию..." FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Text="Система выполняет запрошенную операцию..." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                         <ProgressBar Grid.Column="1" Height="5" IsIndeterminate="{Binding IsProgressIndeterminate}" Value="{Binding ProgressValue}" Maximum="100" VerticalAlignment="Center" Background="#182023" Foreground="{DynamicResource CyanAccentBrush}" BorderThickness="0"/>
                     </Grid>
@@ -1194,7 +1194,7 @@
 
                                     <Grid Grid.Row="0" Margin="0,0,0,10">
                                         <TextBlock Text="Состояние и оптимизация ОС" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        <Button Content="🔍 Детализация" Command="{Binding ToggleHealthDetailsCommand}" Style="{StaticResource GhostLinkButtonStyle}" HorizontalAlignment="Right" FontSize="11.5"/>
+                                        <Button Content="🔍 Детализация" Command="{Binding ToggleHealthDetailsCommand}" Style="{StaticResource GhostLinkButtonStyle}" HorizontalAlignment="Right" FontSize="12"/>
                                     </Grid>
 
                                     <Grid Grid.Row="1">
@@ -1211,7 +1211,7 @@
                                                         <Ellipse Stroke="{DynamicResource CyanAccentBrush}" StrokeThickness="7" StrokeDashArray="20 8"/>
                                                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                                                             <TextBlock Text="{Binding DataContext.SystemHealthScore, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="24" FontWeight="Black" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
-                                                            <TextBlock Text="% ОПТИМИЗАЦИИ" FontSize="7.5" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Center"/>
+                                                            <TextBlock Text="% ОПТИМИЗАЦИИ" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Center"/>
                                                         </StackPanel>
                                                     </Grid>
                                                 </ControlTemplate>
@@ -1228,19 +1228,19 @@
                                         <Border Background="#0D1213" CornerRadius="8" Padding="10,6" Margin="0,0,4,0">
                                             <StackPanel>
                                                 <TextBlock Text="{Binding ActiveTweaksCount}" FontSize="16" FontWeight="Black" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="ТВИКОВ АКТИВНО" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                                <TextBlock Text="ТВИКОВ АКТИВНО" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             </StackPanel>
                                         </Border>
                                         <Border Background="#0D1213" CornerRadius="8" Padding="10,6" Margin="2,0,2,0">
                                             <StackPanel>
                                                 <TextBlock Text="{Binding DisabledServicesCount}" FontSize="16" FontWeight="Black" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="ОТКЛЮЧЕНО СЛУЖБ" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                                <TextBlock Text="ОТКЛЮЧЕНО СЛУЖБ" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             </StackPanel>
                                         </Border>
                                         <Border Background="#0D1213" CornerRadius="8" Padding="10,6" Margin="4,0,0,0">
                                             <StackPanel>
                                                 <TextBlock Text="{Binding FreedSpaceFormatted}" FontSize="16" FontWeight="Black" Foreground="{DynamicResource CyanAccentBrush}"/>
-                                                <TextBlock Text="ОБНАРУЖЕНО TEMP" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                                <TextBlock Text="ОБНАРУЖЕНО TEMP" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
                                             </StackPanel>
                                         </Border>
                                     </UniformGrid>
@@ -1250,7 +1250,7 @@
                             <!-- КАРТОЧКА 2: АППАРАТНЫЙ МОНИТОРИНГ В РЕАЛЬНОМ ВРЕМЕНИ -->
                             <Border Grid.Column="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
                                 <StackPanel>
-                                    <TextBlock Text="АППАРАТНЫЙ МОНИТОРИНГ В РЕАЛЬНОМ ВРЕМЕНИ" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,10"/>
+                                    <TextBlock Text="АППАРАТНЫЙ МОНИТОРИНГ В РЕАЛЬНОМ ВРЕМЕНИ" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,10"/>
 
                                     <!-- CPU МОНИТОР -->
                                     <Grid Margin="0,0,0,10">
@@ -1261,7 +1261,7 @@
 
                                         <Grid Grid.Row="0" Margin="0,0,0,4">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="CPU" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <TextBlock Text="CPU" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                                 <TextBlock Text="{Binding RealTimeCpuUsage, StringFormat='  {0}%'}" FontSize="12" FontWeight="Black" Foreground="{DynamicResource CyanAccentBrush}"/>
                                             </StackPanel>
                                         </Grid>
@@ -1287,10 +1287,10 @@
 
                                         <Grid Grid.Row="0" Margin="0,0,0,4">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="RAM" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <TextBlock Text="RAM" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                                 <TextBlock Text="{Binding RealTimeRamUsage, StringFormat='  {0}%'}" FontSize="12" FontWeight="Black" Foreground="#F43F5E"/>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding RamDetailsFormatted}" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding RamDetailsFormatted}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                         </Grid>
 
                                         <Border Grid.Row="1" Background="#0D1213" BorderBrush="#2C393C" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
@@ -1310,10 +1310,10 @@
                                     <!-- СХЕМА ЭЛЕКТРОПИТАНИЯ -->
                                     <Grid>
                                         <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="СХЕМА ЭЛЕКТРОПИТАНИЯ" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                            <TextBlock Text="{Binding ActivePowerPlanName}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="СХЕМА ЭЛЕКТРОПИТАНИЯ" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="{Binding ActivePowerPlanName}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
-                                        <Button Content="⚡ Ultimate Plan" Command="{Binding EnableUltimatePerformanceCommand}" Style="{StaticResource DarkCardButtonStyle}" HorizontalAlignment="Right" Padding="10,4" FontSize="11"/>
+                                        <Button Content="⚡ Ultimate Plan" Command="{Binding EnableUltimatePerformanceCommand}" Style="{StaticResource DarkCardButtonStyle}" HorizontalAlignment="Right" Padding="10,4" FontSize="12"/>
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -1331,7 +1331,7 @@
                                 <StackPanel>
                                     <Grid Margin="0,0,0,10">
                                         <TextBlock Text="💾 Накопители и разделы системы" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        <Button Content="Открыть DiskTree ❯" Command="{Binding SelectCategoryCommand}" CommandParameter="Диск" Style="{StaticResource GhostLinkButtonStyle}" HorizontalAlignment="Right" FontSize="11"/>
+                                        <Button Content="Открыть DiskTree ❯" Command="{Binding SelectCategoryCommand}" CommandParameter="Диск" Style="{StaticResource GhostLinkButtonStyle}" HorizontalAlignment="Right" FontSize="12"/>
                                     </Grid>
 
                                     <ItemsControl ItemsSource="{Binding AvailableDrives}">
@@ -1350,7 +1350,7 @@
                                                                 <TextBlock Text="💽 " FontSize="12" VerticalAlignment="Center"/>
                                                                 <TextBlock Text="{Binding DisplayName}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                                             </StackPanel>
-                                                            <Button Content="Анализ в DiskTree" Command="{Binding DataContext.SelectDriveCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding RootPath}" Style="{StaticResource DarkCardButtonStyle}" HorizontalAlignment="Right" Padding="10,3" FontSize="11"/>
+                                                            <Button Content="Анализ в DiskTree" Command="{Binding DataContext.SelectDriveCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding RootPath}" Style="{StaticResource DarkCardButtonStyle}" HorizontalAlignment="Right" Padding="10,3" FontSize="12"/>
                                                         </Grid>
 
                                                         <Grid Grid.Row="1" Height="6" Margin="0,4,0,8">
@@ -1363,10 +1363,10 @@
                                                         </Grid>
 
                                                         <Grid Grid.Row="2">
-                                                            <TextBlock FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Left">
+                                                            <TextBlock FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Left">
                                                                 <Run Text="Занято: "/><Run Text="{Binding UsedPercentage, Mode=OneWay}" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}"/><Run Text="%"/>
                                                             </TextBlock>
-                                                            <TextBlock FontSize="10.5" Foreground="{DynamicResource CyanAccentBrush}" FontWeight="SemiBold" HorizontalAlignment="Right">
+                                                            <TextBlock FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" FontWeight="SemiBold" HorizontalAlignment="Right">
                                                                 <Run Text="{Binding AvailableFreeSpace, Mode=OneWay}"/><Run Text=" свободно из "/><Run Text="{Binding TotalSize, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                             </TextBlock>
                                                         </Grid>
@@ -1377,7 +1377,7 @@
                                     </ItemsControl>
                                     <TextBlock Text="{Binding DriveInventoryStatus}"
                                                TextWrapping="Wrap"
-                                               FontSize="11"
+                                               FontSize="12"
                                                Foreground="{DynamicResource TextMutedBrush}"
                                                Margin="2,8,2,2">
                                         <TextBlock.Style>
@@ -1402,30 +1402,30 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-                                    <TextBlock Grid.Row="0" Text="АВАРИЙНЫЕ И СИСТЕМНЫЕ ИНСТРУМЕНТЫ" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,10"/>
+                                    <TextBlock Grid.Row="0" Text="АВАРИЙНЫЕ И СИСТЕМНЫЕ ИНСТРУМЕНТЫ" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,10"/>
                                     <UniformGrid Grid.Row="1" Columns="2" Rows="2">
                                         <Button Margin="0,0,4,4" Command="{Binding RunSfcScanCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,10">
                                             <StackPanel HorizontalAlignment="Center">
-                                                <TextBlock Text="🩺 SFC Scan" FontWeight="Bold" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
-                                                <TextBlock Text="Проверка файлов ОС" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                                <TextBlock Text="🩺 SFC Scan" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="Проверка файлов ОС" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                                             </StackPanel>
                                         </Button>
                                         <Button Margin="4,0,0,4" Command="{Binding RunDismRestoreCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,10">
                                             <StackPanel HorizontalAlignment="Center">
-                                                <TextBlock Text="🔨 DISM Fix" FontWeight="Bold" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
-                                                <TextBlock Text="Ремонт хранилища" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                                <TextBlock Text="🔨 DISM Fix" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="Ремонт хранилища" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                                             </StackPanel>
                                         </Button>
                                         <Button Margin="0,4,4,0" Command="{Binding ResetWinsockCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,10">
                                             <StackPanel HorizontalAlignment="Center">
-                                                <TextBlock Text="🌐 Сброс Winsock" FontWeight="Bold" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
-                                                <TextBlock Text="Ремонт TCP/IP стека" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                                <TextBlock Text="🌐 Сброс Winsock" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="Ремонт TCP/IP стека" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                                             </StackPanel>
                                         </Button>
                                         <Button Margin="4,4,0,0" Command="{Binding CreateRestorePointCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,10">
                                             <StackPanel HorizontalAlignment="Center">
-                                                <TextBlock Text="🛡️ Снимок ОС" FontWeight="Bold" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
-                                                <TextBlock Text="Точка восстановления" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                                <TextBlock Text="🛡️ Снимок ОС" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="Точка восстановления" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                                             </StackPanel>
                                         </Button>
                                     </UniformGrid>
@@ -1436,16 +1436,16 @@
                                         </Grid.ColumnDefinitions>
                                         <Border Grid.Column="0" Background="#0D1213" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="9" Padding="10,8" Margin="0,0,4,0">
                                             <StackPanel>
-                                                <TextBlock Text="ОПЕРАЦИОННАЯ СИСТЕМА" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                                <TextBlock Text="{Binding SysInfo.OsName}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding SysInfo.OsBuild, StringFormat='Сборка: {0}'}" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock Text="ОПЕРАЦИОННАЯ СИСТЕМА" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                                <TextBlock Text="{Binding SysInfo.OsName}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding SysInfo.OsBuild, StringFormat='Сборка: {0}'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                             </StackPanel>
                                         </Border>
                                         <Border Grid.Column="1" Background="#0D1213" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="9" Padding="10,8" Margin="4,0,0,0">
                                             <StackPanel>
-                                                <TextBlock Text="ПРОЦЕССОР" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                                <TextBlock Text="{Binding SysInfo.CpuName}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding SysInfo.CpuThreads, StringFormat='Потоков: {0}'}" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                <TextBlock Text="ПРОЦЕССОР" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                                <TextBlock Text="{Binding SysInfo.CpuName}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding SysInfo.CpuThreads, StringFormat='Потоков: {0}'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
@@ -1468,7 +1468,7 @@
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0">
                                                         <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                        <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                                        <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                                     </StackPanel>
                                                     <CheckBox Grid.Column="1" Style="{StaticResource CyanToggleSwitchStyle}" IsChecked="{Binding TargetState, Mode=TwoWay}" VerticalAlignment="Center"/>
                                                 </Grid>
@@ -1529,8 +1529,8 @@
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Button Command="{Binding DataContext.NavigateBreadcrumbCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource BreadcrumbButtonStyle}" Margin="2,0">
                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <TextBlock Text="📁 " FontSize="10" VerticalAlignment="Center"/>
-                                                            <TextBlock FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center">
+                                                            <TextBlock Text="📁 " FontSize="12" VerticalAlignment="Center"/>
+                                                            <TextBlock FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center">
                                                                 <TextBlock.Text>
                                                                     <PriorityBinding>
                                                                         <Binding Path="Title"/>
@@ -1541,7 +1541,7 @@
                                                             </TextBlock>
                                                         </StackPanel>
                                                     </Button>
-                                                    <TextBlock Text="❯" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" VerticalAlignment="Center" Margin="3,0"/>
+                                                    <TextBlock Text="❯" Foreground="{DynamicResource TextMutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="3,0"/>
                                                 </StackPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -1590,7 +1590,7 @@
                                                             <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                                         </StackPanel>
                                                         <TextBlock Grid.Column="1" Text="{Binding FormattedSize}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0"/>
-                                                        <Button Grid.Column="2" Content="Открыть" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" Command="{Binding DataContext.DrillDownDiskCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,4" FontSize="11"/>
+                                                        <Button Grid.Column="2" Content="Открыть" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVis}}" Command="{Binding DataContext.DrillDownDiskCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,4" FontSize="12"/>
                                                     </Grid>
                                                 </Border>
                                             </DataTemplate>
@@ -1605,7 +1605,7 @@
                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <ProgressBar IsIndeterminate="True" Width="220" Height="4" Background="#182023" Foreground="{DynamicResource CyanAccentBrush}" BorderThickness="0" Margin="0,0,0,12"/>
                                         <TextBlock Text="Анализ дискового пространства..." FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="{Binding CurrentDiskPath, StringFormat='Сканирование: {0}'}" FontSize="11" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" MaxWidth="340" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding CurrentDiskPath, StringFormat='Сканирование: {0}'}" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Center" Margin="0,4,0,0" MaxWidth="340" TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
                                 </Border>
                             </Border>
@@ -1632,7 +1632,7 @@
                                         <TextBlock Text="Выбрано для освобождения: " FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                         <TextBlock Text="{Binding TotalCleanableFormatted}" FontSize="14" FontWeight="Black" Foreground="{DynamicResource CyanAccentBrush}"/>
                                     </StackPanel>
-                                    <TextBlock Text="Безопасная очистка системных кэшей, дампов и неиспользуемых временных файлов." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
+                                    <TextBlock Text="Безопасная очистка системных кэшей, дампов и неиспользуемых временных файлов." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="🧹 Очистить выбранное" Command="{Binding ExecuteCleanDiskCategoriesCommand}" Style="{StaticResource CyanActionButtonStyle}" Padding="18,8" FontSize="13"/>
                             </Grid>
@@ -1654,7 +1654,7 @@
                                                 <TextBlock Grid.Column="0" Text="{Binding IconGlyph}" FontSize="20" Margin="0,0,14,0" VerticalAlignment="Center"/>
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                    <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                                    <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="2" Text="{Binding FormattedSize}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,16,0"/>
                                                 <CheckBox Grid.Column="3" Style="{StaticResource CyanToggleSwitchStyle}" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center"/>
@@ -1691,7 +1691,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding FoundDriversStatusText, FallbackValue='Обнаружены обновления драйверов'}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13"/>
-                                <TextBlock Text="Нажмите кнопку для автоматической загрузки и установки пакетов через Windows Update." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                <TextBlock Text="Нажмите кнопку для автоматической загрузки и установки пакетов через Windows Update." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                             </StackPanel>
                             <Button Grid.Column="1" Content="🚀 Установить драйверы" Command="{Binding InstallDriverUpdatesCommand}" Style="{StaticResource CyanActionButtonStyle}" Padding="16,6"/>
                         </Grid>
@@ -1704,7 +1704,7 @@
                             <ItemsControl ItemsSource="{Binding ConsoleLogs}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock FontFamily="Consolas" FontSize="11.5" Margin="0,2">
+                                        <TextBlock FontFamily="Consolas" FontSize="12" Margin="0,2">
                                             <Run Text="{Binding FormattedTime, Mode=OneWay}" Foreground="#475569"/><Run Text=" "/><Run Text="{Binding Prefix, Mode=OneWay}" Foreground="{Binding ColorHex, Mode=OneWay}" FontWeight="Bold"/><Run Text=" "/><Run Text="{Binding Message, Mode=OneWay}" Foreground="{Binding ColorHex, Mode=OneWay}"/>
                                         </TextBlock>
                                     </DataTemplate>
@@ -1724,9 +1724,9 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="GPU PERFORMANCE AUDIT" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="10" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                    <TextBlock Text="GPU PERFORMANCE AUDIT" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}"/>
                                     <TextBlock Text="{Binding ActiveGpuAdapter.Name, FallbackValue='Видеоадаптер'}" FontSize="21" FontWeight="Black" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,5,0,2"/>
-                                    <TextBlock Text="{Binding GpuAuditStatus}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <TextBlock Text="{Binding GpuAuditStatus}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="↻ Обновить аудит" Command="{Binding RefreshGpuAuditCommand}" Style="{StaticResource CyanActionButtonStyle}" Padding="14,7" VerticalAlignment="Center"/>
                             </Grid>
@@ -1745,25 +1745,25 @@
                         <UniformGrid Columns="4" Margin="0,0,0,12">
                             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="13" Margin="0,0,5,0">
                                 <StackPanel>
-                                    <TextBlock Text="ВЕНДОР" FontFamily="Cascadia Mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock Text="ВЕНДОР" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
                                     <TextBlock Text="{Binding ActiveGpuAdapter.VendorName, FallbackValue='—'}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,5,0,0"/>
                                 </StackPanel>
                             </Border>
                             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="13" Margin="5,0">
                                 <StackPanel>
-                                    <TextBlock Text="ВИДЕОПАМЯТЬ" FontFamily="Cascadia Mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock Text="ВИДЕОПАМЯТЬ" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
                                     <TextBlock Text="{Binding ActiveGpuAdapter.DedicatedMemoryFormatted, FallbackValue='—'}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,5,0,0"/>
                                 </StackPanel>
                             </Border>
                             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="13" Margin="5,0">
                                 <StackPanel>
-                                    <TextBlock Text="ДРАЙВЕР" FontFamily="Cascadia Mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock Text="ДРАЙВЕР" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
                                     <TextBlock Text="{Binding ActiveGpuAdapter.DriverVersion, FallbackValue='—'}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </Border>
                             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="13" Margin="5,0,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="ТИП АДАПТЕРА" FontFamily="Cascadia Mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock Text="ТИП АДАПТЕРА" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
                                     <TextBlock Text="{Binding ActiveGpuAdapter.AdapterKind, FallbackValue='—'}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,5,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
@@ -1773,8 +1773,8 @@
                             <StackPanel>
                                 <Grid Margin="0,0,0,10">
                                     <StackPanel>
-                                        <TextBlock Text="AMD / РУЧНАЯ НАСТРОЙКА ЧАСТОТ" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
-                                        <TextBlock Text="Диапазоны читаются из драйвера через ADLX. Значения применяются только после нажатия кнопки." TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0"/>
+                                        <TextBlock Text="AMD / РУЧНАЯ НАСТРОЙКА ЧАСТОТ" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                        <TextBlock Text="Диапазоны читаются из драйвера через ADLX. Значения применяются только после нажатия кнопки." TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0"/>
                                     </StackPanel>
                                     <Button Content="↻ Прочитать" Command="{Binding RefreshAmdGpuTuningCommand}" Style="{StaticResource DarkCardButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="10,5" Margin="8,0,0,0"/>
                                 </Grid>
@@ -1782,12 +1782,12 @@
                                     <StackPanel>
                                         <Grid Margin="0,0,0,3">
                                             <TextBlock Text="Минимальная частота ядра" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                            <TextBlock Text="{Binding AmdGpuMinFrequency, StringFormat={}{0:0} МГц}" FontFamily="Cascadia Mono" FontSize="11" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right"/>
+                                            <TextBlock Text="{Binding AmdGpuMinFrequency, StringFormat={}{0:0} МГц}" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right"/>
                                         </Grid>
                                         <Slider Minimum="{Binding AmdGpuMinFrequencyLimit}" Maximum="{Binding AmdGpuMaxFrequencyLimit}" Value="{Binding AmdGpuMinFrequency, UpdateSourceTrigger=PropertyChanged}" TickFrequency="{Binding AmdGpuMinFrequencyStep}" IsSnapToTickEnabled="True" Margin="0,0,0,10"/>
                                         <Grid Margin="0,0,0,3">
                                             <TextBlock Text="Максимальная частота ядра" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                            <TextBlock Text="{Binding AmdGpuMaxFrequency, StringFormat={}{0:0} МГц}" FontFamily="Cascadia Mono" FontSize="11" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right"/>
+                                            <TextBlock Text="{Binding AmdGpuMaxFrequency, StringFormat={}{0:0} МГц}" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right"/>
                                         </Grid>
                                         <Slider Minimum="{Binding AmdGpuMinFrequencyLimit}" Maximum="{Binding AmdGpuMaxFrequencyLimit}" Value="{Binding AmdGpuMaxFrequency, UpdateSourceTrigger=PropertyChanged}" TickFrequency="{Binding AmdGpuMaxFrequencyStep}" IsSnapToTickEnabled="True"/>
                                     </StackPanel>
@@ -1796,42 +1796,42 @@
                                     <StackPanel>
                                         <Grid Margin="0,0,0,3">
                                             <TextBlock Text="Лимит мощности" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                            <TextBlock Text="{Binding AmdPowerLimit, StringFormat={}{0:0}%}" FontFamily="Cascadia Mono" FontSize="11" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right"/>
+                                            <TextBlock Text="{Binding AmdPowerLimit, StringFormat={}{0:0}%}" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right"/>
                                         </Grid>
                                         <Slider Minimum="{Binding AmdPowerLimitMin}" Maximum="{Binding AmdPowerLimitMax}" Value="{Binding AmdPowerLimit, UpdateSourceTrigger=PropertyChanged}" TickFrequency="{Binding AmdPowerLimitStep}" IsSnapToTickEnabled="True"/>
                                     </StackPanel>
                                 </Border>
                                 <Grid Margin="0,8,0,0">
-                                    <TextBlock Text="{Binding AmdPowerLimitStatus}" TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,150,0"/>
+                                    <TextBlock Text="{Binding AmdPowerLimitStatus}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,150,0"/>
                                     <Button Content="Применить лимит" Command="{Binding ApplyAmdPowerLimitCommand}" Style="{StaticResource DarkCardButtonStyle}" HorizontalAlignment="Right" Padding="10,5" IsEnabled="{Binding IsAmdPowerLimitAvailable}"/>
                                 </Grid>
                                 <Border Background="#10191D" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,8,0,0" IsEnabled="{Binding IsAmdVramFrequencyAvailable}">
                                     <StackPanel>
                                         <Grid Margin="0,0,0,3">
                                             <TextBlock Text="Максимальная частота видеопамяти" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                            <TextBlock Text="{Binding AmdVramFrequency, StringFormat={}{0:0} МГц}" FontFamily="Cascadia Mono" FontSize="11" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right"/>
+                                            <TextBlock Text="{Binding AmdVramFrequency, StringFormat={}{0:0} МГц}" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right"/>
                                         </Grid>
                                         <Slider Minimum="{Binding AmdVramFrequencyMin}" Maximum="{Binding AmdVramFrequencyMax}" Value="{Binding AmdVramFrequency, UpdateSourceTrigger=PropertyChanged}" TickFrequency="{Binding AmdVramFrequencyStep}" IsSnapToTickEnabled="True"/>
                                     </StackPanel>
                                 </Border>
                                 <Grid Margin="0,8,0,0">
-                                    <TextBlock Text="{Binding AmdVramStatus}" TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,170,0"/>
+                                    <TextBlock Text="{Binding AmdVramStatus}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,170,0"/>
                                     <Button Content="Применить VRAM" Command="{Binding ApplyAmdVramFrequencyCommand}" Style="{StaticResource DarkCardButtonStyle}" HorizontalAlignment="Right" Padding="10,5" IsEnabled="{Binding IsAmdVramFrequencyAvailable}"/>
                                 </Grid>
                                 <Grid Margin="0,9,0,0">
-                                    <TextBlock Text="{Binding AmdGpuTuningStatus}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,225,0"/>
+                                    <TextBlock Text="{Binding AmdGpuTuningStatus}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,225,0"/>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                         <Button Content="Заводские" Command="{Binding ResetAmdGpuTuningCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="10,5" Margin="0,0,6,0" IsEnabled="{Binding HasAmdGpu}"/>
                                         <Button Content="Применить" Command="{Binding ApplyAmdGpuTuningCommand}" Style="{StaticResource CyanActionButtonStyle}" Padding="12,5" IsEnabled="{Binding IsAmdGpuTuningAvailable}"/>
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock Text="Частоты меняют поведение карты под нагрузкой и могут вызвать нестабильность. Начинайте с небольших изменений; «Заводские» восстанавливает настройки драйвера." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="0,8,0,0"/>
+                                <TextBlock Text="Частоты меняют поведение карты под нагрузкой и могут вызвать нестабильность. Начинайте с небольших изменений; «Заводские» восстанавливает настройки драйвера." TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,8,0,0"/>
                             </StackPanel>
                         </Border>
 
                         <Border Background="#0B1114" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,0,12" Visibility="{Binding IsNvidiaGpuVisible, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
-                                <TextBlock Text="NVIDIA / РЕЖИМ ИССЛЕДОВАНИЯ" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                <TextBlock Text="NVIDIA / РЕЖИМ ИССЛЕДОВАНИЯ" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
                                 <TextBlock Text="Вкладка появляется только при обнаружении NVIDIA. Здесь доступны безопасная инвентаризация Windows, игровые профили высокой производительности, диагностика Game DVR/HAGS и проверяемые сведения о драйвере — без недокументированных флагов драйвера." TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0"/>
                             </StackPanel>
                         </Border>
@@ -1840,11 +1840,11 @@
                         <StackPanel Visibility="{Binding IsGpuDiagnosticsVisible, Converter={StaticResource BoolToVis}}">
                         <Border Background="#10191D" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="15" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="ДИАГНОСТИКА ГРАФИЧЕСКОГО СТЕКА WINDOWS" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
-                                <TextBlock Text="Каждая строка ниже читается из конкретной настройки Windows. Здесь нет оценки FPS и нет автоматического применения спорных параметров." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                <TextBlock Text="ДИАГНОСТИКА ГРАФИЧЕСКОГО СТЕКА WINDOWS" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                <TextBlock Text="Каждая строка ниже читается из конкретной настройки Windows. Здесь нет оценки FPS и нет автоматического применения спорных параметров." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="ПРОВЕРКА КОНФИГУРАЦИИ" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="2,2,0,8"/>
+                        <TextBlock Text="ПРОВЕРКА КОНФИГУРАЦИИ" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="2,2,0,8"/>
                         <ItemsControl ItemsSource="{Binding GpuAuditChecks}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -1856,10 +1856,10 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="{Binding Details}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                <TextBlock Text="{Binding Details}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                             </StackPanel>
                                             <Border Grid.Column="1" Background="#112733" CornerRadius="8" Padding="9,5" Margin="16,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Value}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                                <TextBlock Text="{Binding Value}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
                                             </Border>
                                         </Grid>
                                     </Border>
@@ -1867,7 +1867,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <TextBlock Text="СОСТОЯНИЕ WINDOWS GAMING" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="2,10,0,8"/>
+                        <TextBlock Text="СОСТОЯНИЕ WINDOWS GAMING" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="2,10,0,8"/>
                         <ItemsControl ItemsSource="{Binding GpuWindowsChecks}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -1876,9 +1876,9 @@
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="{Binding Details}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                <TextBlock Text="{Binding Details}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                             </StackPanel>
-                                            <Border Grid.Column="1" Background="#112733" CornerRadius="8" Padding="9,5" Margin="16,0,0,0" VerticalAlignment="Center"><TextBlock Text="{Binding Value}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/></Border>
+                                            <Border Grid.Column="1" Background="#112733" CornerRadius="8" Padding="9,5" Margin="16,0,0,0" VerticalAlignment="Center"><TextBlock Text="{Binding Value}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/></Border>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -1890,12 +1890,12 @@
                         <StackPanel Visibility="{Binding IsGpuProfilesVisible, Converter={StaticResource BoolToVis}}">
                         <Grid Margin="2,10,0,8">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBlock Text="ПРОФИЛИ ИГР WINDOWS" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
-                            <Button Grid.Column="1" Content="＋ Добавить EXE" Command="{Binding AddHighPerformanceGameProfileCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="11,5" FontSize="10.5"/>
+                            <TextBlock Text="ПРОФИЛИ ИГР WINDOWS" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Content="＋ Добавить EXE" Command="{Binding AddHighPerformanceGameProfileCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="11,5" FontSize="12"/>
                         </Grid>
                         <Border Background="#0B1114" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="13" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="Профиль назначает выбранной игре высокопроизводительный GPU через настройки Windows. Это не фоновая служба и не изменяет глобальные параметры драйвера." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,9"/>
+                                <TextBlock Text="Профиль назначает выбранной игре высокопроизводительный GPU через настройки Windows. Это не фоновая служба и не изменяет глобальные параметры драйвера." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,9"/>
                                 <ItemsControl ItemsSource="{Binding GpuGameProfiles}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -1904,7 +1904,7 @@
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <StackPanel>
                                                         <TextBlock Text="{Binding ExecutableName}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                        <TextBlock Text="{Binding ExecutablePath}" FontFamily="Cascadia Mono" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" MaxWidth="760"/>
+                                                        <TextBlock Text="{Binding ExecutablePath}" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" MaxWidth="760"/>
                                                     </StackPanel>
                                                     <Button Grid.Column="1" Content="Убрать" Command="{Binding DataContext.RemoveGpuGameProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource DarkCardButtonStyle}" Foreground="#FCA5A5" Padding="9,4" VerticalAlignment="Center"/>
                                                 </Grid>
@@ -1921,8 +1921,8 @@
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="ДРАЙВЕР И ВОССТАНОВЛЕНИЕ" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
-                                    <TextBlock Text="HeroTweaker не разгоняет карту и не записывает недокументированные флаги драйвера. Здесь — проверяемая инвентаризация и штатные точки входа Windows." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                    <TextBlock Text="ДРАЙВЕР И ВОССТАНОВЛЕНИЕ" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                    <TextBlock Text="HeroTweaker не разгоняет карту и не записывает недокументированные флаги драйвера. Здесь — проверяемая инвентаризация и штатные точки входа Windows." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button Content="Параметры дисплея" Command="{Binding OpenGpuSystemSettingsCommand}" CommandParameter="display" Style="{StaticResource DarkCardButtonStyle}" Padding="10,5" Margin="0,0,6,0"/>
@@ -1930,7 +1930,7 @@
                                 </StackPanel>
                             </Grid>
                         </Border>
-                        <TextBlock Text="ОБНАРУЖЕННЫЕ АДАПТЕРЫ" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="2,10,0,8"/>
+                        <TextBlock Text="ОБНАРУЖЕННЫЕ АДАПТЕРЫ" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="2,10,0,8"/>
                         <ItemsControl ItemsSource="{Binding GpuAdapters}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -1939,11 +1939,11 @@
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="{Binding HardwareIdShort}" FontFamily="Cascadia Mono" FontSize="9.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
+                                                <TextBlock Text="{Binding HardwareIdShort}" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" HorizontalAlignment="Right">
-                                                <TextBlock Text="{Binding DriverDate}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right"/>
-                                                <TextBlock Text="{Binding DedicatedMemoryFormatted}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+                                                <TextBlock Text="{Binding DriverDate}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right"/>
+                                                <TextBlock Text="{Binding DedicatedMemoryFormatted}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -1991,7 +1991,7 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
                                                 <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding Category}" FontSize="9.5" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                                <TextBlock Text="{Binding Category}" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}"/>
                                             </StackPanel>
                                             <Button Grid.Column="2" Content="Установить" Command="{Binding DataContext.InstallCatalogAppCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource CyanActionButtonStyle}" Padding="10,4" VerticalAlignment="Center"/>
                                         </Grid>
@@ -2013,9 +2013,9 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="ОЧЕРЕДЬ ДЕИНСТАЛЛЯЦИИ" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
-                                    <TextBlock Text="{Binding SelectedUninstallCount, StringFormat='Выбрано программ: {0}'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
-                                    <TextBlock Text="Тихий режим используется только при наличии официальной QuietUninstall-команды приложения." FontSize="10" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="ОЧЕРЕДЬ ДЕИНСТАЛЛЯЦИИ" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                    <TextBlock Text="{Binding SelectedUninstallCount, StringFormat='Выбрано программ: {0}'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
+                                    <TextBlock Text="Тихий режим используется только при наличии официальной QuietUninstall-команды приложения." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button Content="↻" Command="{Binding RefreshInstalledProgramsCommand}" Style="{StaticResource DarkCardButtonStyle}" Padding="9,5" Margin="0,0,6,0" ToolTip="Обновить список"/>
@@ -2040,9 +2040,9 @@
                                                 <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding DisplayName}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                    <TextBlock Text="{Binding Publisher}" FontSize="9.5" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Publisher}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="2" Text="{Binding DisplayVersion}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding DisplayVersion}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                                                 <Button Grid.Column="3" Content="Удалить" Command="{Binding DataContext.UninstallProgramCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Style="{StaticResource DarkCardButtonStyle}" Foreground="#F87171" Padding="10,4"/>
                                             </Grid>
                                         </Border>
@@ -2057,8 +2057,8 @@
                                         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                             <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                                             <StackPanel Grid.Column="1">
-                                                <TextBlock Text="{Binding ProgramName, StringFormat='Возможный остаток: {0}'}" FontSize="10.5" FontWeight="Bold" Foreground="#FCA5A5"/>
-                                                <TextBlock Text="{Binding Path}" FontFamily="Cascadia Mono" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding ProgramName, StringFormat='Возможный остаток: {0}'}" FontSize="12" FontWeight="Bold" Foreground="#FCA5A5"/>
+                                                <TextBlock Text="{Binding Path}" FontFamily="Cascadia Mono" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -2076,7 +2076,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Text="🛍️ Восстановление Microsoft Store" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        <TextBlock Text="Переустанавливает системный магазин Windows Store." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        <TextBlock Text="Переустанавливает системный магазин Windows Store." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     </StackPanel>
                                     <Button Grid.Column="1" Content="Восстановить Store" Command="{Binding RestoreStoreCommand}" Style="{StaticResource CyanActionButtonStyle}" Padding="14,6"/>
                                 </Grid>
@@ -2089,7 +2089,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Text="🔄 Полная перерегистрация всех UWP приложений" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        <TextBlock Text="Восстанавливает стандартный Калькулятор, Фотографии, Блокнот." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        <TextBlock Text="Восстанавливает стандартный Калькулятор, Фотографии, Блокнот." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     </StackPanel>
                                     <Button Grid.Column="1" Content="Восстановить все" Command="{Binding RestoreAllUwpCommand}" Style="{StaticResource CyanActionButtonStyle}" Padding="14,6"/>
                                 </Grid>
@@ -2113,7 +2113,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="Developer Doctor &amp; PATH" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Аудит окружения разработки: компиляторы, разрешение бинарников и чистка дубликатов PATH" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Text="Аудит окружения разработки: компиляторы, разрешение бинарников и чистка дубликатов PATH" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </StackPanel>
                             <Button Grid.Column="1" Content="{Binding DevScanButtonText}" Command="{Binding ScanDeveloperDoctorCommand}" Style="{StaticResource CyanActionButtonStyle}" Padding="14,6"/>
                         </Grid>
@@ -2121,7 +2121,7 @@
 
                     <ScrollViewer x:Name="DeveloperScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <TextBlock Text="СРЕДЫ РАЗРАБОТКИ, КОМПИЛЯТОРЫ И SDK" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" Margin="2,0,0,8"/>
+                            <TextBlock Text="СРЕДЫ РАЗРАБОТКИ, КОМПИЛЯТОРЫ И SDK" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" Margin="2,0,0,8"/>
                             <ItemsControl ItemsSource="{Binding DevComponents}" Margin="0,0,0,14">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -2143,11 +2143,11 @@
                                                         <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                                     </StackPanel>
                                                     <Border Background="#1A10B981" BorderBrush="#3310B981" BorderThickness="1" CornerRadius="4" Padding="6,2" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                        <TextBlock Text="В НОРМЕ" FontSize="8.5" FontWeight="Bold" Foreground="#10B981"/>
+                                                        <TextBlock Text="В НОРМЕ" FontSize="12" FontWeight="Bold" Foreground="#10B981"/>
                                                     </Border>
                                                 </Grid>
-                                                <TextBlock Grid.Row="1" Text="{Binding Version}" FontSize="11" Foreground="{DynamicResource CyanAccentBrush}" FontWeight="SemiBold" Margin="0,6,0,2"/>
-                                                <TextBlock Grid.Row="2" Text="{Binding Details}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                                <TextBlock Grid.Row="1" Text="{Binding Version}" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" FontWeight="SemiBold" Margin="0,6,0,2"/>
+                                                <TextBlock Grid.Row="2" Text="{Binding Details}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
@@ -2157,7 +2157,7 @@
                             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,14">
                                 <StackPanel>
                                     <TextBlock Text=">_ Кто владеет командой? (CLI Inspector)" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" Margin="0,0,0,4"/>
-                                    <TextBlock Text="Определяет, какой именно бинарный файл вызывается первым в PATH при вводе команды в терминале, и находит конфликты между Anaconda, Python, Node и MSYS2." FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
+                                    <TextBlock Text="Определяет, какой именно бинарный файл вызывается первым в PATH при вводе команды в терминале, и находит конфликты между Anaconda, Python, Node и MSYS2." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10"/>
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -2170,10 +2170,10 @@
                                     </Grid>
                                     <Border Background="#0D1213" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12" Visibility="{Binding HasInspectResult, Converter={StaticResource BoolToVis}}">
                                         <StackPanel>
-                                            <TextBlock Text="Первичный исполняемый файл:" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                            <TextBlock Text="{Binding InspectResult.ResolvedExecutablePath}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
-                                            <TextBlock Text="Ответ версии:" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                            <TextBlock Text="{Binding InspectResult.VersionOutput}" FontSize="10.5" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                            <TextBlock Text="Первичный исполняемый файл:" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="{Binding InspectResult.ResolvedExecutablePath}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" Margin="0,2,0,8" TextWrapping="Wrap"/>
+                                            <TextBlock Text="Ответ версии:" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="{Binding InspectResult.VersionOutput}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
@@ -2184,7 +2184,7 @@
                                     <Grid Margin="0,0,0,10">
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="Аудит системных и пользовательских переменных PATH" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                            <TextBlock Text="{Binding DevBrokenPathsCount, StringFormat='Обнаружено проблемных записей (битые каталоги/дубликаты): {0}'}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                            <TextBlock Text="{Binding DevBrokenPathsCount, StringFormat='Обнаружено проблемных записей (битые каталоги/дубликаты): {0}'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                         </StackPanel>
                                         <Button Content="🧹 Очистить проблемные пути" Command="{Binding CleanBrokenPathsCommand}" Style="{StaticResource DarkCardButtonStyle}" Foreground="#F87171" HorizontalAlignment="Right"/>
                                     </Grid>
@@ -2199,11 +2199,11 @@
                                                             <ColumnDefinition Width="100"/>
                                                         </Grid.ColumnDefinitions>
                                                         <Border Grid.Column="0" Background="#14FFFFFF" CornerRadius="3" Padding="4,1" HorizontalAlignment="Left">
-                                                            <TextBlock Text="{Binding TypeText}" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                            <TextBlock Text="{Binding TypeText}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                         </Border>
-                                                        <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis"/>
                                                         <Border Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding StatusText}" FontSize="9.5" FontWeight="Bold" Foreground="{Binding StatusColorHex}"/>
+                                                            <TextBlock Text="{Binding StatusText}" FontSize="12" FontWeight="Bold" Foreground="{Binding StatusColorHex}"/>
                                                         </Border>
                                                     </Grid>
                                                 </Border>
@@ -2233,7 +2233,7 @@
                                 <TextBlock FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}">
                                     <Run Text="Программы в автозапуске: "/><Run Text="{Binding StartupCount, Mode=OneWay}"/><Run Text=" (Тяжелых: "/><Run Text="{Binding HighImpactStartupCount, Mode=OneWay}" Foreground="#F87171" FontWeight="Bold"/><Run Text=")"/>
                                 </TextBlock>
-                                <TextBlock Text="Отключение тяжелых фоновых клиентов экономит циклы процессора и ускоряет загрузку рабочего стола Windows." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                <TextBlock Text="Отключение тяжелых фоновых клиентов экономит циклы процессора и ускоряет загрузку рабочего стола Windows." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                             </StackPanel>
                             <Button Grid.Column="1" Content="Пересканировать" Command="{Binding ScanStartupCommand}" Style="{StaticResource CyanActionButtonStyle}" Padding="14,5"/>
                         </Grid>
@@ -2252,10 +2252,10 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="{Binding Command}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Command}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
                                             </StackPanel>
                                             <Border Grid.Column="1" Background="#14FFFFFF" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding ImpactText}" FontSize="10" FontWeight="Bold" Foreground="{Binding ImpactColorHex}"/>
+                                                <TextBlock Text="{Binding ImpactText}" FontSize="12" FontWeight="Bold" Foreground="{Binding ImpactColorHex}"/>
                                             </Border>
                                             <CheckBox Grid.Column="2" Style="{StaticResource CyanToggleSwitchStyle}" IsChecked="{Binding IsEnabled, Mode=TwoWay}" Command="{Binding DataContext.ToggleStartupItemCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" VerticalAlignment="Center"/>
                                         </Grid>
@@ -2298,9 +2298,9 @@
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                         <Grid>
                                                             <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,0,76,0"/>
-                                                            <TextBlock Text="{Binding IpAddress}" Foreground="{DynamicResource CyanAccentBrush}" FontSize="10.5" FontFamily="Cascadia Mono" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{Binding IpAddress}" Foreground="{DynamicResource CyanAccentBrush}" FontSize="12" FontFamily="Cascadia Mono" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                                         </Grid>
-                                                        <TextBlock Text="{Binding Description}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="500" Margin="0,2,0,0"/>
+                                                        <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="500" Margin="0,2,0,0"/>
                                                     </StackPanel>
                                                 </Grid>
                                             </DataTemplate>
@@ -2308,8 +2308,8 @@
                                     </ComboBox>
                                     <Border Grid.Column="1" Background="#14060B12" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12,6">
                                         <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="ТЕКУЩИЙ DNS АДАПТЕРА" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                            <TextBlock Text="{Binding SelectedAdapter.CurrentDns, FallbackValue='DHCP (Авто)'}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0"/>
+                                            <TextBlock Text="ТЕКУЩИЙ DNS АДАПТЕРА" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                            <TextBlock Text="{Binding SelectedAdapter.CurrentDns, FallbackValue='DHCP (Авто)'}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0"/>
                                         </StackPanel>
                                     </Border>
                                 </Grid>
@@ -2321,10 +2321,10 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="🚨 Сетевой Реаниматор (Rescue Kit)" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
                                     <Border Background="#26F87171" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="OFFLINE FIX" FontSize="9" FontWeight="Bold" Foreground="#F87171"/>
+                                        <TextBlock Text="OFFLINE FIX" FontSize="12" FontWeight="Bold" Foreground="#F87171"/>
                                     </Border>
                                 </StackPanel>
-                                <TextBlock Text="Восстановление интернета после установки Windows: рескан оборудования, инсталляция INF-драйверов и сброс сетевого стека." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12"/>
+                                <TextBlock Text="Восстановление интернета после установки Windows: рескан оборудования, инсталляция INF-драйверов и сброс сетевого стека." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12"/>
                                 <UniformGrid Columns="3" Margin="0,0,0,6">
                                     <Button Content="🔍 Рескан шины PnP" Command="{Binding RescanPnpDevicesCommand}" Style="{StaticResource DarkCardButtonStyle}" Margin="0,0,4,0"/>
                                     <Button Content="📦 Установить INF из папки..." Command="{Binding InstallDriverFromFolderCommand}" Style="{StaticResource CyanActionButtonStyle}" Margin="2,0,2,0"/>
@@ -2345,7 +2345,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="🎮 Ultra Low Latency Mode (Nagle Disabled)" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="Отключает задержку отправки TCP-пакетов (TCPNoDelay=1, TcpAckFrequency=1). Снижает сетевой инпут-лаг в играх." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="Отключает задержку отправки TCP-пакетов (TCPNoDelay=1, TcpAckFrequency=1). Снижает сетевой инпут-лаг в играх." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <CheckBox Grid.Column="1" Style="{StaticResource CyanToggleSwitchStyle}" IsChecked="{Binding IsNagleEnabled, Mode=OneWay}" Command="{Binding ToggleNagleCommand}" VerticalAlignment="Center"/>
                             </Grid>
@@ -2379,17 +2379,17 @@
                                                         <StackPanel Orientation="Horizontal">
                                                             <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                                             <Border Background="#2010B981" CornerRadius="4" Padding="5,1" Margin="6,0,0,0" Visibility="{Binding IsFastest, Converter={StaticResource BoolToVis}}">
-                                                                <TextBlock Text="⚡ САМЫЙ БЫСТРЫЙ" FontSize="8.5" FontWeight="Bold" Foreground="#10B981"/>
+                                                                <TextBlock Text="⚡ САМЫЙ БЫСТРЫЙ" FontSize="12" FontWeight="Bold" Foreground="#10B981"/>
                                                             </Border>
                                                             <Border Background="#2038BDF8" CornerRadius="4" Padding="5,1" Margin="6,0,0,0" Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVis}}">
-                                                                <TextBlock Text="АКТИВЕН" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                                                <TextBlock Text="АКТИВЕН" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
                                                             </Border>
                                                         </StackPanel>
-                                                        <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                        <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding PrimaryIp}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                        <TextBlock Text="{Binding SecondaryIp}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                                        <TextBlock Text="{Binding PrimaryIp}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                        <TextBlock Text="{Binding SecondaryIp}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="3" Text="{Binding PingText}" FontSize="13" FontWeight="Black" VerticalAlignment="Center" HorizontalAlignment="Left">
                                                         <TextBlock.Foreground>
@@ -2411,9 +2411,9 @@
                     <StackPanel>
                         <Border Background="#111B20" BorderBrush="{DynamicResource CyanAccentBrush}" BorderThickness="1" CornerRadius="16" Padding="18" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="FRAME-TIME BENCHMARK" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="10" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                <TextBlock Text="FRAME-TIME BENCHMARK" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}"/>
                                 <TextBlock Text="Сравнение двух реальных захватов PresentMon. HeroTweaker не показывает рейтинг, проценты пользы или FPS без файла измерения." FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap"/>
-                                <TextBlock Text="Для честного сравнения используйте одну сцену, разрешение, пресет, API и версию драйвера до и после изменения." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Text="Для честного сравнения используйте одну сцену, разрешение, пресет, API и версию драйвера до и после изменения." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
 
@@ -2421,12 +2421,12 @@
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="ЗАХВАТ ИГРОВОЙ СЕССИИ" FontFamily="Cascadia Mono" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
-                                    <TextBlock Text="PresentMon записывает frametime игры в CSV. Для ETW-захвата запустите HeroTweaker от администратора или добавьте себя в Performance Log Users. Повторите одинаковую сцену для обоих замеров." FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,12,0"/>
-                                    <TextBlock Text="{Binding BenchmarkStatus}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,5,12,0"/>
+                                    <TextBlock Text="ЗАХВАТ ИГРОВОЙ СЕССИИ" FontFamily="Cascadia Mono" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                    <TextBlock Text="PresentMon записывает frametime игры в CSV. Для ETW-захвата запустите HeroTweaker от администратора или добавьте себя в Performance Log Users. Повторите одинаковую сцену для обоих замеров." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,12,0"/>
+                                    <TextBlock Text="{Binding BenchmarkStatus}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,5,12,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
-                                    <TextBlock Text="СЕКУНДЫ" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock Text="СЕКУНДЫ" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
                                     <TextBox Text="{Binding BenchmarkDurationSeconds, UpdateSourceTrigger=PropertyChanged}" Width="66" Margin="0,3,0,0"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
@@ -2443,17 +2443,17 @@
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="15" Margin="0,0,6,0">
                                 <StackPanel>
-                                    <TextBlock Text="01 / ДО ИЗМЕНЕНИЙ" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock Text="01 / ДО ИЗМЕНЕНИЙ" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
                                     <TextBlock Text="{Binding BenchmarkBaseline.SourceFileName, TargetNullValue='CSV ещё не импортирован'}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,7,0,0" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding BenchmarkBaseline.SampleCount, StringFormat='Кадров в замере: {0}', TargetNullValue='Нет данных'}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,9"/>
+                                    <TextBlock Text="{Binding BenchmarkBaseline.SampleCount, StringFormat='Кадров в замере: {0}', TargetNullValue='Нет данных'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,9"/>
                                     <Button Content="Импортировать CSV ДО" Command="{Binding ImportBenchmarkCsvCommand}" CommandParameter="baseline" Style="{StaticResource DarkCardButtonStyle}" Padding="12,5" HorizontalAlignment="Left"/>
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="14" Padding="15" Margin="6,0,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="02 / ПОСЛЕ ИЗМЕНЕНИЙ" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="10" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                    <TextBlock Text="02 / ПОСЛЕ ИЗМЕНЕНИЙ" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}"/>
                                     <TextBlock Text="{Binding BenchmarkAfter.SourceFileName, TargetNullValue='CSV ещё не импортирован'}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,7,0,0" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding BenchmarkAfter.SampleCount, StringFormat='Кадров в замере: {0}', TargetNullValue='Нет данных'}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,9"/>
+                                    <TextBlock Text="{Binding BenchmarkAfter.SampleCount, StringFormat='Кадров в замере: {0}', TargetNullValue='Нет данных'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,9"/>
                                     <Button Content="Импортировать CSV ПОСЛЕ" Command="{Binding ImportBenchmarkCsvCommand}" CommandParameter="after" Style="{StaticResource CyanActionButtonStyle}" Padding="12,5" HorizontalAlignment="Left"/>
                                 </StackPanel>
                             </Border>
@@ -2461,8 +2461,8 @@
 
                         <Border Background="#0F171A" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="16">
                             <StackPanel>
-                                <TextBlock Text="РЕЗУЛЬТАТЫ ИЗ ИМПОРТИРОВАННЫХ КАДРОВ" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="10" Foreground="{DynamicResource CyanAccentBrush}" Margin="0,0,0,10"/>
-                                <TextBlock Text="Нет замера после изменений. Запишите захват PresentMon или импортируйте CSV." FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,10">
+                                <TextBlock Text="РЕЗУЛЬТАТЫ ИЗ ИМПОРТИРОВАННЫХ КАДРОВ" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" Margin="0,0,0,10"/>
+                                <TextBlock Text="Нет замера после изменений. Запишите захват PresentMon или импортируйте CSV." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,10">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -2475,42 +2475,42 @@
                                     </TextBlock.Style>
                                 </TextBlock>
                                 <UniformGrid Columns="5">
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="AVG FPS" FontSize="9" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageFpsText, TargetNullValue='—'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="1% LOW" FontSize="9" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.OnePercentLowText, TargetNullValue='—'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="0.1% LOW" FontSize="9" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.PointOnePercentLowText, TargetNullValue='—'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="P99 FRAME TIME" FontSize="9" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.P99FrameTimeText, TargetNullValue='—'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel><TextBlock Text="AVG FPS Δ" FontSize="9" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAverageFpsDelta}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="AVG FPS" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageFpsText, TargetNullValue='—'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="1% LOW" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.OnePercentLowText, TargetNullValue='—'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="0.1% LOW" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.PointOnePercentLowText, TargetNullValue='—'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="P99 FRAME TIME" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.P99FrameTimeText, TargetNullValue='—'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel><TextBlock Text="AVG FPS Δ" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAverageFpsDelta}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/></StackPanel>
                                 </UniformGrid>
-                                <TextBlock Text="ТЕЛЕМЕТРИЯ СЕССИИ · среднее за интервал захвата" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="9" Foreground="{DynamicResource CyanAccentBrush}" Margin="0,14,0,7"/>
+                                <TextBlock Text="ТЕЛЕМЕТРИЯ СЕССИИ · среднее за интервал захвата" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" Margin="0,14,0,7"/>
                                 <UniformGrid Columns="5">
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="CPU ИГРЫ / ВСЕ ЯДРА" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameCpuPercent, StringFormat={}{0:F1}%, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="RAM ИГРЫ · WORKING SET" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameWorkingSetMb, StringFormat={}{0:F0} МБ, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="GPU ИГРЫ · МАКС. ДВИЖОК" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameGpuEnginePercent, StringFormat={}{0:F1}%, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="VRAM ИГРЫ · DEDICATED" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameDedicatedGpuMemoryMb, StringFormat={}{0:F0} МБ, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel><TextBlock Text="CPU СИСТЕМЫ" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageSystemCpuPercent, StringFormat={}{0:F1}%, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="CPU ИГРЫ / ВСЕ ЯДРА" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameCpuPercent, StringFormat={}{0:F1}%, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="RAM ИГРЫ · WORKING SET" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameWorkingSetMb, StringFormat={}{0:F0} МБ, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="GPU ИГРЫ · МАКС. ДВИЖОК" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameGpuEnginePercent, StringFormat={}{0:F1}%, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="VRAM ИГРЫ · DEDICATED" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameDedicatedGpuMemoryMb, StringFormat={}{0:F0} МБ, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel><TextBlock Text="CPU СИСТЕМЫ" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageSystemCpuPercent, StringFormat={}{0:F1}%, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
                                 </UniformGrid>
                                 <UniformGrid Columns="5" Margin="0,8,0,0">
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="GPU СИСТЕМЫ · BUSIEST ENGINE" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageSystemGpuBusyPercent, StringFormat={}{0:F1}%, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="GPU BUSY ИГРЫ / КАДР" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameGpuBusyMs, StringFormat={}{0:F2} мс, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="VRAM ИГРЫ · SHARED" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameSharedGpuMemoryMb, StringFormat={}{0:F0} МБ, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="RAM СИСТЕМЫ" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageSystemUsedMemoryGb, StringFormat={}{0:F1} ГБ, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel><TextBlock Text="RAM СИСТЕМЫ · ЗАНЯТО" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageSystemMemoryPercent, StringFormat={}{0:F0}%, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="GPU СИСТЕМЫ · BUSIEST ENGINE" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageSystemGpuBusyPercent, StringFormat={}{0:F1}%, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="GPU BUSY ИГРЫ / КАДР" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameGpuBusyMs, StringFormat={}{0:F2} мс, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="VRAM ИГРЫ · SHARED" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGameSharedGpuMemoryMb, StringFormat={}{0:F0} МБ, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,10,0"><TextBlock Text="RAM СИСТЕМЫ" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageSystemUsedMemoryGb, StringFormat={}{0:F1} ГБ, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel><TextBlock Text="RAM СИСТЕМЫ · ЗАНЯТО" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageSystemMemoryPercent, StringFormat={}{0:F0}%, TargetNullValue=—}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
                                 </UniformGrid>
                                 <UniformGrid Columns="6" Margin="0,8,0,0">
-                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="GPU LOAD · SENSOR" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuLoadPercent, StringFormat={}{0:F1}%, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="GPU CORE" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuTemperatureC, StringFormat={}{0:F1} °C, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="GPU HOTSPOT" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuHotspotTemperatureC, StringFormat={}{0:F1} °C, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="VRAM TEMP" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuMemoryTemperatureC, StringFormat={}{0:F1} °C, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="GPU POWER" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuPowerWatts, StringFormat={}{0:F0} Вт, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="GPU CLOCK" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuClockMhz, StringFormat={}{0:F0} МГц, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
-                                    <StackPanel><TextBlock Text="GPU FAN" FontSize="8" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuFanPercent, StringFormat={}{0:F0}%, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="GPU LOAD · SENSOR" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuLoadPercent, StringFormat={}{0:F1}%, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="GPU CORE" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuTemperatureC, StringFormat={}{0:F1} °C, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="GPU HOTSPOT" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuHotspotTemperatureC, StringFormat={}{0:F1} °C, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="VRAM TEMP" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuMemoryTemperatureC, StringFormat={}{0:F1} °C, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="GPU POWER" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuPowerWatts, StringFormat={}{0:F0} Вт, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel Margin="0,0,8,0"><TextBlock Text="GPU CLOCK" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuClockMhz, StringFormat={}{0:F0} МГц, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    <StackPanel><TextBlock Text="GPU FAN" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/><TextBlock Text="{Binding BenchmarkAfter.AverageGpuFanPercent, StringFormat={}{0:F0}%, TargetNullValue=—}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
                                 </UniformGrid>
-                                <TextBlock Text="{Binding BenchmarkAfter.GpuSensorStatus, TargetNullValue='GPU-сенсоры пока не измерялись'}" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-                                <TextBlock Text="Секундные ряды сохраняются в отдельный JSON рядом с CSV. CPU игры нормализован по общей мощности всех логических ядер; GPU Busy/кадр — время кадра, а GPU Engine — счётчик Windows. Для GPU Engine показан наиболее занятый движок, не сумма процентов." FontSize="9" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding BenchmarkAfter.GpuSensorStatus, TargetNullValue='GPU-сенсоры пока не измерялись'}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Text="Секундные ряды сохраняются в отдельный JSON рядом с CSV. CPU игры нормализован по общей мощности всех логических ядер; GPU Busy/кадр — время кадра, а GPU Engine — счётчик Windows. Для GPU Engine показан наиболее занятый движок, не сумма процентов." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 <Border Background="#0B1215" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="9" Padding="10,8" Margin="0,10,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="СРАВНЕНИЕ ТЕЛЕМЕТРИИ ДО → ПОСЛЕ · без единой синтетической оценки" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="9" Foreground="{DynamicResource CyanAccentBrush}"/>
-                                        <TextBlock Text="{Binding BenchmarkTelemetryComparisonText}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock Text="СРАВНЕНИЕ ТЕЛЕМЕТРИИ ДО → ПОСЛЕ · без единой синтетической оценки" FontFamily="Cascadia Mono" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                        <TextBlock Text="{Binding BenchmarkTelemetryComparisonText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,5,0,0" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -2538,18 +2538,18 @@
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                                     <Border Background="#20FFFFFF" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding RiskText}" FontSize="9" FontWeight="Bold" Foreground="{Binding RiskColorHex}"/>
+                                                        <TextBlock Text="{Binding RiskText}" FontSize="12" FontWeight="Bold" Foreground="{Binding RiskColorHex}"/>
                                                     </Border>
                                                 </StackPanel>
-                                                <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap"/>
                                             </StackPanel>
                                             <CheckBox Grid.Column="1" Style="{StaticResource CyanToggleSwitchStyle}" IsChecked="{Binding TargetState, Mode=TwoWay}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                         </Grid>
-                                        <Expander Grid.Row="1" Header="ℹ️️ Подробнее (Why &amp; Under the Hood)" Foreground="{DynamicResource CyanAccentBrush}" FontSize="11" Margin="0,8,0,0">
+                                        <Expander Grid.Row="1" Header="ℹ️️ Подробнее (Why &amp; Under the Hood)" Foreground="{DynamicResource CyanAccentBrush}" FontSize="12" Margin="0,8,0,0">
                                             <StackPanel Margin="0,6,0,0">
-                                                <TextBlock Text="{Binding UserWhy}" FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                                <TextBlock Text="{Binding UserWhy}" FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,0,0,6"/>
                                                 <Border Background="#14000000" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="8">
-                                                    <TextBlock Text="{Binding TechDetails}" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource CyanAccentBrush}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding TechDetails}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" TextWrapping="Wrap"/>
                                                 </Border>
                                             </StackPanel>
                                         </Expander>
@@ -2566,7 +2566,7 @@
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,12">
                             <StackPanel>
                                 <TextBlock Text="Цветовая палитра оформления" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}" Margin="0,0,0,4"/>
-                                <TextBlock Text="Мягкие темные темы. Мгновенная смена стилевых акцентов без перезапуска приложения." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12"/>
+                                <TextBlock Text="Мягкие темные темы. Мгновенная смена стилевых акцентов без перезапуска приложения." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12"/>
                                 <ItemsControl ItemsSource="{Binding AvailableThemes}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
@@ -2577,7 +2577,7 @@
                                         <DataTemplate>
                                             <Button Command="{Binding DataContext.SelectThemeCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding Id}" Style="{StaticResource DarkCardButtonStyle}" Margin="0,0,6,0" Padding="10,12">
                                                 <StackPanel HorizontalAlignment="Center">
-                                                    <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="11.5" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
                                                     <Border Background="{Binding AccentBrush}" Width="16" Height="16" CornerRadius="12" Margin="0,6,0,0" HorizontalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
@@ -2594,7 +2594,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="Кэш анализатора DiskTree" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                    <TextBlock Text="{Binding DiskCacheFormatted, StringFormat='Снимки структуры папок хранятся в %AppData% для мгновенного повторного открытия: {0}'}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <TextBlock Text="{Binding DiskCacheFormatted, StringFormat='Снимки структуры папок хранятся в %AppData% для мгновенного повторного открытия: {0}'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Очистить кэш" Command="{Binding ClearDiskCacheCommand}" Style="{StaticResource DarkCardButtonStyle}" Foreground="#F87171" Padding="12,5"/>
                             </Grid>
@@ -2602,7 +2602,7 @@
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="14">
                             <StackPanel>
                                 <TextBlock Text="О приложении HeroTweaker" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6"/>
-                                <TextBlock Text="{Binding AppVersionDisplay, StringFormat='Версия ядра: v{0} • Hero Engineering'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/>
+                                <TextBlock Text="{Binding AppVersionDisplay, StringFormat='Версия ядра: v{0} • Hero Engineering'}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -2638,10 +2638,10 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="🔍 Анализ уязвимостей и параметров здоровья" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <Border Background="#2038BDF8" CornerRadius="4" Padding="6,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding SystemHealthScore, StringFormat='{}{0}%'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
+                                    <TextBlock Text="{Binding SystemHealthScore, StringFormat='{}{0}%'}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CyanAccentBrush}"/>
                                 </Border>
                             </StackPanel>
-                            <TextBlock Text="Список неоптимальных конфигураций Windows, за которые сняты баллы оценки." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                            <TextBlock Text="Список неоптимальных конфигураций Windows, за которые сняты баллы оценки." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                         </StackPanel>
                         <Button Content="✕" Command="{Binding ToggleHealthDetailsCommand}" Style="{StaticResource DarkCardButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="8,4"/>
                     </Grid>
@@ -2658,11 +2658,11 @@
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                                 <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                    <TextBlock Text="{Binding Category}" FontSize="10.5" Foreground="{DynamicResource CyanAccentBrush}" Margin="0,0,10,0"/>
-                                                    <TextBlock Text="{Binding ImpactText}" FontSize="10.5" Foreground="#F87171" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Category}" FontSize="12" Foreground="{DynamicResource CyanAccentBrush}" Margin="0,0,10,0"/>
+                                                    <TextBlock Text="{Binding ImpactText}" FontSize="12" Foreground="#F87171" FontWeight="SemiBold"/>
                                                 </StackPanel>
                                             </StackPanel>
-                                            <Button Grid.Column="1" Content="Оптимизировать" Click="FixHealthPenalty_Click" Tag="{Binding}" Style="{StaticResource CyanActionButtonStyle}" Padding="10,4" FontSize="11" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="Оптимизировать" Click="FixHealthPenalty_Click" Tag="{Binding}" Style="{StaticResource CyanActionButtonStyle}" Padding="10,4" FontSize="12" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -2685,7 +2685,7 @@
                     <Grid Grid.Row="0" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="📋 Журнал транзакций &amp; Rollback" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Снимки системы для гарантированного отката любого изменения." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Text="Снимки системы для гарантированного отката любого изменения." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                         <Button Content="✕" Command="{Binding ToggleHistoryCommand}" Style="{StaticResource DarkCardButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="8,4"/>
                     </Grid>
@@ -2703,7 +2703,7 @@
 
                                             <StackPanel Grid.Column="0">
                                                 <TextBlock Text="{Binding TweakName}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                                <TextBlock Text="{Binding Details}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
+                                                <TextBlock Text="{Binding Details}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                             </StackPanel>
 
                                             <Button Grid.Column="1"
@@ -2742,7 +2742,7 @@
                     <TextBlock Text="Hero" FontSize="26" FontWeight="Black" Foreground="{DynamicResource TextPrimaryBrush}" />
                     <TextBlock Text="Tweaker" FontSize="26" FontWeight="Light" Foreground="{DynamicResource CyanAccentBrush}" />
                 </StackPanel>
-                <TextBlock Text="{Binding AppVersionDisplay, StringFormat='Hero Engineering • v{0}'}" FontSize="10.5" Foreground="{DynamicResource CyanGlowBrush}" HorizontalAlignment="Center" Margin="0,0,0,20" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding AppVersionDisplay, StringFormat='Hero Engineering • v{0}'}" FontSize="12" Foreground="{DynamicResource CyanGlowBrush}" HorizontalAlignment="Center" Margin="0,0,0,20" FontWeight="SemiBold"/>
                 <Ellipse Width="20" Height="20" Stroke="{DynamicResource CyanAccentBrush}" StrokeThickness="2" StrokeDashArray="2,5" RenderTransformOrigin="0.5,0.5" HorizontalAlignment="Center" Margin="0,0,0,14">
                     <Ellipse.RenderTransform><RotateTransform/></Ellipse.RenderTransform>
                     <Ellipse.Triggers>
@@ -2756,7 +2756,7 @@
                     </Ellipse.Triggers>
                 </Ellipse>
                 <ProgressBar Value="{Binding SplashProgress}" Maximum="100" Height="3" Background="#182023" Foreground="{DynamicResource CyanAccentBrush}" BorderThickness="0" Margin="0,0,0,10"/>
-                <TextBlock Text="{Binding SplashStatus}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                <TextBlock Text="{Binding SplashStatus}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
             </StackPanel>
         </Grid>
     </Grid>

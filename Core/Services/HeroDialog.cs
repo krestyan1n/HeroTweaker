@@ -80,7 +80,7 @@ public static class HeroDialog
         DockPanel.SetDock(close, Dock.Right);
         heading.Children.Add(close);
         var headingText = new StackPanel { Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        headingText.Children.Add(new TextBlock { Text = "HERO / SYSTEM", FontSize = 10, Foreground = Brush("#72D7C2"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 5) });
+        headingText.Children.Add(new TextBlock { Text = "HERO / SYSTEM", FontSize = 12, Foreground = Brush("#72D7C2"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 5) });
         headingText.Children.Add(new TextBlock { Text = window.Title, FontSize = 17, Foreground = Brush("#E7EDF2"), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         heading.Children.Add(headingText);
         Grid.SetRow(heading, 0);

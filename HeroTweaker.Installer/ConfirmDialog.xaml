@@ -127,7 +127,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <StackPanel MouseLeftButtonDown="Header_MouseLeftButtonDown">
-                    <TextBlock Text="HERO / CONFIRM" FontFamily="Cascadia Mono, Consolas" FontSize="11" FontWeight="SemiBold"
+                    <TextBlock Text="HERO / CONFIRM" FontFamily="Cascadia Mono, Consolas" FontSize="12" FontWeight="SemiBold"
                                Foreground="#8CB1FF" Margin="0,0,0,10" />
                     <TextBlock x:Name="TitleText" FontSize="22" FontWeight="SemiBold" Foreground="#F4F7FC" TextWrapping="Wrap" />
                 </StackPanel>

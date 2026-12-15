@@ -57,17 +57,33 @@ public static class SelfUpdateService
             foreach ($file in $newFiles) { Assert-SafeRelativePath ([string]$file) }
 
             $installedManifest = Join-Path $DataDirectory 'installed-files.json'
-            $oldFiles = @($ExecutableName)
+            $oldSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            [void]$oldSet.Add($ExecutableName)
             if (Test-Path -LiteralPath $installedManifest) {
                 $oldFiles = @((Get-Content -LiteralPath $installedManifest -Raw -Encoding UTF8 | ConvertFrom-Json).files)
-                foreach ($file in $oldFiles) { Assert-SafeRelativePath ([string]$file) }
+                foreach ($file in $oldFiles) { Assert-SafeRelativePath ([string]$file); [void]$oldSet.Add([string]$file) }
                 Copy-Item -LiteralPath $installedManifest -Destination (Join-Path $BackupDirectory 'installed-files.json') -Force
             }
-
-            foreach ($file in $oldFiles) {
-                $source = Join-Path $InstallDirectory ([string]$file)
+            $installRoot = $InstallDirectory.TrimEnd([char[]]@('\','/'))
+            $uiDirectory = Join-Path $InstallDirectory 'ui-dist'
+            if (Test-Path -LiteralPath $uiDirectory -PathType Container) {
+                foreach ($uiFile in (Get-ChildItem -LiteralPath $uiDirectory -Recurse -File)) {
+                    $relative = $uiFile.FullName.Substring($installRoot.Length).TrimStart([char[]]@('\','/'))
+                    Assert-SafeRelativePath $relative
+                    [void]$oldSet.Add($relative)
+                }
+            }
+            $newSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            foreach ($file in $newFiles) { [void]$newSet.Add([string]$file) }
+            $backupSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            foreach ($file in $oldSet) { [void]$backupSet.Add($file) }
+            foreach ($file in $newFiles) {
+                if (Test-Path -LiteralPath (Join-Path $InstallDirectory ([string]$file)) -PathType Leaf) { [void]$backupSet.Add([string]$file) }
+            }
+            foreach ($file in $backupSet) {
+                $source = Join-Path $InstallDirectory $file
                 if (Test-Path -LiteralPath $source -PathType Leaf) {
-                    $backup = Join-Path $BackupDirectory ([string]$file)
+                    $backup = Join-Path $BackupDirectory $file
                     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $backup) | Out-Null
                     Copy-Item -LiteralPath $source -Destination $backup -Force
                 }
@@ -82,11 +98,9 @@ public static class SelfUpdateService
                     Copy-Item -LiteralPath $source -Destination $destination -Force
                 }
 
-                $newSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-                foreach ($file in $newFiles) { [void]$newSet.Add([string]$file) }
-                foreach ($file in $oldFiles) {
-                    if (-not $newSet.Contains([string]$file)) {
-                        $obsolete = Join-Path $InstallDirectory ([string]$file)
+                foreach ($file in $oldSet) {
+                    if (-not $newSet.Contains($file)) {
+                        $obsolete = Join-Path $InstallDirectory $file
                         if (Test-Path -LiteralPath $obsolete -PathType Leaf) { Remove-Item -LiteralPath $obsolete -Force }
                     }
                 }
@@ -109,10 +123,10 @@ public static class SelfUpdateService
                     $destination = Join-Path $InstallDirectory ([string]$file)
                     if (Test-Path -LiteralPath $destination -PathType Leaf) { Remove-Item -LiteralPath $destination -Force -ErrorAction SilentlyContinue }
                 }
-                foreach ($file in $oldFiles) {
-                    $backup = Join-Path $BackupDirectory ([string]$file)
+                foreach ($file in $backupSet) {
+                    $backup = Join-Path $BackupDirectory $file
                     if (Test-Path -LiteralPath $backup -PathType Leaf) {
-                        $destination = Join-Path $InstallDirectory ([string]$file)
+                        $destination = Join-Path $InstallDirectory $file
                         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
                         Copy-Item -LiteralPath $backup -Destination $destination -Force
                     }
@@ -272,6 +286,8 @@ public static class SelfUpdateService
         };
         startInfo.ArgumentList.Add("-NoProfile");
         startInfo.ArgumentList.Add("-NonInteractive");
+        startInfo.ArgumentList.Add("-ExecutionPolicy");
+        startInfo.ArgumentList.Add("Bypass");
         startInfo.ArgumentList.Add("-File");
         startInfo.ArgumentList.Add(GetApplyScriptPath());
         AddArgument(startInfo, "-TargetPid", processId.ToString());
