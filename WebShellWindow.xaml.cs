@@ -52,6 +52,8 @@ public partial class WebShellWindow : Window
     private bool _initializationStarted;
     private bool _webViewEventsAttached;
     private bool _webContentReady;
+    private bool _webViewLoadFailed;
+    private bool _revealPending;
     private bool _webViewInitializing;
     private CoreWebView2Environment? _webViewEnvironment;
     private ulong _mainNavigationId;
@@ -128,9 +130,11 @@ public partial class WebShellWindow : Window
     {
         _bootstrapFallbackTimer?.Stop();
         _webContentReady = false;
+        _webViewLoadFailed = false;
+        _revealPending = false;
         BootstrapPanel.Visibility = Visibility.Visible;
         WebViewFailurePanel.Visibility = Visibility.Collapsed;
-        AppWebView.Visibility = Visibility.Collapsed;
+        AppWebView.Visibility = Visibility.Hidden;
         try
         {
             if (!Directory.Exists(Path.Combine(UiDirectory, "assets")))
@@ -201,7 +205,7 @@ public partial class WebShellWindow : Window
             _webViewInitialized = true;
             try { await core.CallDevToolsProtocolMethodAsync("Network.clearBrowserCache", "{}"); } catch { }
             var cacheKey = Uri.EscapeDataString(_viewModel.AppVersionDisplay ?? string.Empty);
-            AppWebView.Visibility = Visibility.Visible;
+            AppWebView.Visibility = Visibility.Hidden;
             core.Navigate($"https://{VirtualHost}/index.html?v={cacheKey}");
 
             if (!_initializationStarted)
@@ -214,6 +218,7 @@ public partial class WebShellWindow : Window
         {
             _bootstrapFallbackTimer?.Stop();
             _webContentReady = false;
+            _webViewLoadFailed = true;
             AppWebView.Visibility = Visibility.Collapsed;
             BootstrapPanel.Visibility = Visibility.Collapsed;
             WebViewFailureMessage.Text = ex.Message + Environment.NewLine + Environment.NewLine +
@@ -240,6 +245,7 @@ public partial class WebShellWindow : Window
         if (!e.IsSuccess)
         {
             if (_webContentReady) return;
+            _webViewLoadFailed = true;
             _bootstrapFallbackTimer?.Stop();
             AppWebView.Visibility = Visibility.Collapsed;
             BootstrapPanel.Visibility = Visibility.Collapsed;
@@ -248,21 +254,113 @@ public partial class WebShellWindow : Window
             return;
         }
 
-        // React sends "ready" after the first render. Keep the loading overlay
-        // visible until then (or a short fallback) so no empty dark window flashes.
+        // Keep the loading overlay until the WebView2 compositor actually paints
+        // the interface. React's "ready" message fires before first paint in WebView2.
         _bootstrapFallbackTimer?.Stop();
         _bootstrapFallbackTimer = new System.Windows.Threading.DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(1200)
+            Interval = TimeSpan.FromMilliseconds(900)
         };
-        _bootstrapFallbackTimer.Tick += (_, _) => RevealWebInterface();
+        _bootstrapFallbackTimer.Tick += (_, _) =>
+        {
+            _bootstrapFallbackTimer?.Stop();
+            _ = RevealWebInterfaceWhenReadyAsync();
+        };
         _bootstrapFallbackTimer.Start();
+    }
+
+    private async Task RevealWebInterfaceWhenReadyAsync()
+    {
+        if (_webContentReady || _revealPending || !_webViewInitialized || _webViewLoadFailed) return;
+        _revealPending = true;
+        _bootstrapFallbackTimer?.Stop();
+        var captureFailures = 0;
+        try
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (!_webContentReady && !_webViewLoadFailed && _webViewInitialized && DateTime.UtcNow < deadline)
+            {
+                var hasVisibleContent = false;
+                try
+                {
+                    using var stream = new MemoryStream();
+                    await AppWebView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
+                    stream.Position = 0;
+                    hasVisibleContent = HasVisibleWebContent(stream);
+                    captureFailures = 0;
+                }
+                catch
+                {
+                    captureFailures++;
+                    if (captureFailures >= 3) break;
+                }
+
+                if (hasVisibleContent) break;
+                await Task.Delay(90);
+            }
+        }
+        finally
+        {
+            _revealPending = false;
+            if (!_webViewLoadFailed) RevealWebInterface();
+        }
+    }
+
+    private static bool HasVisibleWebContent(Stream pngStream)
+    {
+        try
+        {
+            pngStream.Position = 0;
+            var decoder = new System.Windows.Media.Imaging.PngBitmapDecoder(
+                pngStream,
+                System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            if (decoder.Frames.Count == 0) return false;
+
+            var frame = decoder.Frames[0];
+            var width = frame.PixelWidth;
+            var height = frame.PixelHeight;
+            if (width <= 0 || height <= 0) return false;
+
+            var converted = new System.Windows.Media.Imaging.FormatConvertedBitmap(
+                frame,
+                System.Windows.Media.PixelFormats.Bgra32,
+                null,
+                0);
+            var stride = width * 4;
+            var pixels = new byte[stride * height];
+            converted.CopyPixels(pixels, stride, 0);
+
+            var brightSamples = 0;
+            var stepX = Math.Max(4, width / 120);
+            var stepY = Math.Max(4, height / 80);
+            for (var y = 0; y < height; y += stepY)
+            {
+                var row = y * stride;
+                for (var x = 0; x < width; x += stepX)
+                {
+                    var index = row + x * 4;
+                    var blue = pixels[index];
+                    var green = pixels[index + 1];
+                    var red = pixels[index + 2];
+                    var alpha = pixels[index + 3];
+                    if (alpha < 200) continue;
+                    if (red + green + blue > 300) brightSamples++;
+                }
+            }
+
+            return brightSamples >= 8;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private void RevealWebInterface()
     {
         _bootstrapFallbackTimer?.Stop();
-        if (!_webViewInitialized) return;
+        if (!_webViewInitialized || _webViewLoadFailed) return;
         _webContentReady = true;
         AppWebView.Visibility = Visibility.Visible;
         BootstrapPanel.Visibility = Visibility.Collapsed;
@@ -283,7 +381,7 @@ public partial class WebShellWindow : Window
             switch (type)
             {
                 case "ready":
-                    RevealWebInterface();
+                    _ = RevealWebInterfaceWhenReadyAsync();
                     SendSnapshot();
                     break;
                 case "snapshot":
