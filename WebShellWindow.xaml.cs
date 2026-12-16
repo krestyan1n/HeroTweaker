@@ -64,11 +64,15 @@ public partial class WebShellWindow : Window
                 or nameof(MainViewModel.TweakApplyTone)
                 or nameof(MainViewModel.TweakApplyProgress)
                 or nameof(MainViewModel.TweakApplyDone)
-                or nameof(MainViewModel.TweakApplyTotal))
+                or nameof(MainViewModel.TweakApplyTotal)
+                or nameof(MainViewModel.IsGlobalBusy)
+                or nameof(MainViewModel.StatusMessage)
+                or nameof(MainViewModel.ProgressValue)
+                or nameof(MainViewModel.IsProgressIndeterminate))
             {
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(SendApplyProgress));
             }
-            else if (args.PropertyName == nameof(MainViewModel.IsGlobalBusy) && !_viewModel.IsGlobalBusy)
+            if (args.PropertyName == nameof(MainViewModel.IsGlobalBusy))
             {
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(SendSnapshot));
             }
@@ -596,7 +600,7 @@ public partial class WebShellWindow : Window
                 vramStatus = _viewModel.AmdVramStatus,
                 profiles = _viewModel.GpuGameProfiles.Select(item => new { path = item.ExecutablePath, name = item.ExecutableName, preference = item.PreferenceText }).ToArray(),
             } : null,
-            tweaks = _viewModel.IsTweaksVisible ? _viewModel.FilteredTweaks.Cast<TweakViewModel>().Select(item => (object)new
+            tweaks = (_viewModel.IsTweaksVisible || _viewModel.IsExperimentalVisible) ? _viewModel.FilteredTweaks.Cast<TweakViewModel>().Select(item => (object)new
             {
                 id = item.Id,
                 name = item.Name,
@@ -843,6 +847,7 @@ public partial class WebShellWindow : Window
             isWindowsHome = _viewModel.IsWindowsHomeEdition,
             profiles = _viewModel.SelectedCategory == "Профили" ? BuildProfilesState() : null,
             tweakApply = BuildTweakApplyState(),
+            globalProgress = BuildGlobalProgressState(),
             searchText = _viewModel.SearchText,
             network = _viewModel.SelectedCategory == "Сеть & Пинг" ? new
             {
@@ -1011,10 +1016,27 @@ public partial class WebShellWindow : Window
         total = _viewModel.TweakApplyTotal,
     };
 
+    private object BuildGlobalProgressState() => new
+    {
+        active = _viewModel.IsGlobalBusy,
+        status = _viewModel.StatusMessage,
+        progress = _viewModel.ProgressValue,
+        indeterminate = _viewModel.IsProgressIndeterminate || !_viewModel.IsTweakApplying,
+    };
+
     private void SendApplyProgress()
     {
         if (!_webViewInitialized) return;
-        var patch = new { type = "applyProgress", payload = new { tweakApply = BuildTweakApplyState() } };
+        var patch = new
+        {
+            type = "applyProgress",
+            payload = new
+            {
+                tweakApply = BuildTweakApplyState(),
+                globalProgress = BuildGlobalProgressState(),
+                isGlobalBusy = _viewModel.IsGlobalBusy,
+            }
+        };
         AppWebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(patch));
     }
 
@@ -1069,7 +1091,7 @@ public partial class WebShellWindow : Window
     {
         switch (command)
         {
-            case "analyzeSystem": _ = _viewModel.RecalculateHealthScoreAsync(); break;
+            case "analyzeSystem": _ = RunAnalyzeSystemAsync(); break;
             case "applyRecommendations": Execute(_viewModel.ApplyAllRecommendationsCommand); break;
             case "createRestorePoint": Execute(_viewModel.CreateRestorePointCommand); break;
             case "rebootSafeMode": _ = RestartIntoSafeModeAsync(); break;
@@ -1081,10 +1103,35 @@ public partial class WebShellWindow : Window
         }
     }
 
+    private async Task RunAnalyzeSystemAsync()
+    {
+        if (_viewModel.IsGlobalBusy) return;
+        _viewModel.IsGlobalBusy = true;
+        _viewModel.IsProgressIndeterminate = true;
+        _viewModel.ProgressValue = 0;
+        _viewModel.StatusMessage = "Пересчёт состояния системы...";
+        try
+        {
+            await _viewModel.RecalculateHealthScoreAsync();
+        }
+        catch (Exception ex)
+        {
+            SendToast($"Не удалось пересчитать состояние: {ex.Message}", "error");
+        }
+        finally
+        {
+            _viewModel.IsGlobalBusy = false;
+            _viewModel.IsProgressIndeterminate = false;
+            _viewModel.ProgressValue = 0;
+            _viewModel.StatusMessage = string.Empty;
+        }
+    }
+
     private async Task RestartIntoSafeModeAsync()
     {
         if (_safeModeBusy) return;
         _safeModeBusy = true;
+        var globalBusy = false;
         try
         {
             var answer = MessageBox.Show(
@@ -1092,6 +1139,11 @@ public partial class WebShellWindow : Window
                 "Перезагрузка в безопасный режим", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return;
 
+            globalBusy = true;
+            _viewModel.IsGlobalBusy = true;
+            _viewModel.IsProgressIndeterminate = true;
+            _viewModel.ProgressValue = 0;
+            _viewModel.StatusMessage = "Настройка загрузки в безопасный режим...";
             SendToast("Настраиваю одноразовую загрузку в безопасный режим…", "progress");
             try
             {
@@ -1105,6 +1157,13 @@ public partial class WebShellWindow : Window
         }
         finally
         {
+            if (globalBusy)
+            {
+                _viewModel.IsGlobalBusy = false;
+                _viewModel.IsProgressIndeterminate = false;
+                _viewModel.ProgressValue = 0;
+                _viewModel.StatusMessage = string.Empty;
+            }
             _safeModeBusy = false;
         }
     }
@@ -1190,8 +1249,8 @@ public partial class WebShellWindow : Window
             .ToArray();
         var volumesLabel = fixedVolumes.Length > 0 ? string.Join(", ", fixedVolumes) : "все фиксированные тома";
         var answer = MessageBox.Show(
-            $"Полностью удалить BitLocker из Windows?\n\nБудут расшифрованы все фиксированные тома ({volumesLabel}), затем компонент BitLocker будет удалён из Windows. Это может занять много времени; подключите ПК к питанию и не выключайте его. После расшифровки данные останутся без защиты BitLocker и будут доступны при физическом доступе к компьютеру.\n\nTPM, загрузчик и пользовательские файлы не изменяются. Если Windows запланирует удаление компонента, потребуется перезагрузка. Ход выполнения откроется в отдельном окне PowerShell.",
-            "Полное удаление BitLocker", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            $"Расшифровать тома и удалить BitLocker из Windows?\n\nБудут расшифрованы все фиксированные тома ({volumesLabel}), затем приложение попытается удалить компонент BitLocker из Windows. На новых сборках Windows компонент может быть защищённым системным компонентом и не удаляться через DISM — тогда тома останутся расшифрованными, а защита BitLocker будет снята. Это может занять много времени; подключите ПК к питанию и не выключайте его. После расшифровки данные останутся без защиты BitLocker и будут доступны при физическом доступе к компьютеру.\n\nTPM, загрузчик и пользовательские файлы не изменяются. Если Windows запланирует удаление компонента, потребуется перезагрузка. Ход выполнения откроется в отдельном окне PowerShell.",
+            "Удаление BitLocker", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
 
         _bitLockerBusy = true;
@@ -1202,7 +1261,7 @@ public partial class WebShellWindow : Window
             _bitLockerMonitoringStarted = true;
             _bitLockerMonitoringStartedAt = DateTime.UtcNow;
             await RefreshBitLockerStatusAsync();
-            SendToast("Окно PowerShell открыто. Там выполняется расшифровка фиксированных томов и удаление компонента BitLocker.", "progress");
+            SendToast("Окно PowerShell открыто. Там выполняется расшифровка фиксированных томов и попытка удаления компонента BitLocker (если поддерживается Windows).", "progress");
         }
         catch (Exception ex)
         {

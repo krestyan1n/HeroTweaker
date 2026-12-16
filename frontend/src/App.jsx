@@ -38,7 +38,7 @@ const navGroups = [
 ]
 
 const fallback = {
-  version: '0.9.6', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
+  version: '0.9.6.1', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
   cpu: null, ram: null, ramDetails: '—', cpuName: 'Определяется…', osName: 'Windows', osBuild: '',
   threads: 0, totalRam: 'RAM —', osArchitecture: '—',
   systemManufacturer: 'Производитель не определён', systemModel: 'Модель не определена',
@@ -257,6 +257,7 @@ function App() {
       </aside>
     </div>
     <TweakApplyBar apply={data.tweakApply}/>
+    <GlobalProgressBar progress={data.globalProgress} hidden={!!data.tweakApply?.active || !!data.tweakApply?.status}/>
     {toast && <div className={`toast toast-${toast.kind} ${toast.leaving ? 'toast-leaving' : ''}`} role="status"><Info size={16}/><span>{toast.message}</span><button onClick={() => { const id = toast.id; setToast(current => ({ ...current, leaving: true })); setTimeout(() => setToast(current => current?.id === id ? null : current), 240) }}><X size={16}/></button></div>}
   </div>
 }
@@ -279,6 +280,21 @@ function TweakApplyBar({ apply }) {
   </div>
 }
 
+function GlobalProgressBar({ progress, hidden }) {
+  if (hidden || !progress?.active) return null
+  const pct = Math.max(0, Math.min(100, Number(progress.progress || 0)))
+  const indeterminate = !!progress.indeterminate || pct <= 0
+  return <div className="apply-bar apply-bar-global" role="status" aria-live="polite">
+    <div className="apply-bar-head">
+      <div className="apply-bar-title"><Activity size={15}/><span>{progress.status || 'Выполняется действие…'}</span></div>
+      <div className="apply-bar-meta">{indeterminate ? <span>выполняется…</span> : <b>{Math.round(pct)}%</b>}</div>
+    </div>
+    <div className={`apply-bar-track ${indeterminate ? 'apply-bar-track-running' : ''}`}>
+      <i className="apply-bar-fill" style={{ width: indeterminate ? '0%' : `${pct}%` }}/>
+    </div>
+  </div>
+}
+
 function Metric({ icon: Icon, label, value, detail, history = [], color = 'blue' }) {
   const points = history.length > 1
     ? history.slice(-35).map((sample, index, values) => `${(index / (values.length - 1)) * 300},${38 - (Math.max(0, Math.min(100, sample)) / 100) * 34}`).join(' ')
@@ -288,17 +304,26 @@ function Metric({ icon: Icon, label, value, detail, history = [], color = 'blue'
 }
 
 function Overview({ data, openSection }) {
+  const busy = !!data.isGlobalBusy || !!data.globalProgress?.active || !!data.tweakApply?.active
+  const globalProgress = data.globalProgress
+  const inlineProgressVisible = !!globalProgress?.active && !data.tweakApply?.active && !data.tweakApply?.status
+  const inlineIndeterminate = !!globalProgress?.indeterminate || !(Number(globalProgress?.progress || 0) > 0)
+  const inlinePct = Math.max(0, Math.min(100, Number(globalProgress?.progress || 0)))
   return <div className="overview-grid">
     <section className="overview-intro panel panel-main">
       <div className="panel-kicker">Состояние системы</div>
-      <div className="health-row"><div className="health-meter"><svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="42" className="health-track"/><circle cx="48" cy="48" r="42" className="health-value" style={{ strokeDasharray: 263.9, strokeDashoffset: 263.9 - (Math.max(0, Math.min(100, data.health ?? 0)) / 100) * 263.9 }}/></svg><div><span>{data.health ?? '—'}</span><small>из 100</small></div></div><div className="health-summary"><h2>{data.healthText || 'Анализ состояния системы'}</h2><p>Активных параметров: {data.activeTweaks ?? 0} · отключённых служб: {data.disabledServices ?? 0}</p><div className="health-actions"><button className="action-primary" onClick={() => send('action', { command: 'analyzeSystem' })}><Activity size={16}/>Пересчитать состояние</button><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('action', { command: 'applyRecommendations' })}><ShieldCheck size={16}/>Применить рекомендации</button></div></div></div>
-      <div className="quick-actions"><span className="quick-actions-label">Быстрые действия</span><button onClick={() => send('action', { command: 'createRestorePoint' })}><ShieldCheck size={16}/>Точка восстановления</button><button onClick={() => send('action', { command: 'cleanTemp' })}><Trash2 size={16}/>Очистить временные файлы</button><button onClick={() => send('action', { command: 'cleanTempAndRam' })}><MemoryStick size={16}/>Temp и RAM</button><button onClick={() => send('action', { command: 'rebootSafeMode' })} title="Сохранить работу и перезагрузить ПК в безопасный режим"><RotateCcw size={16}/>Безопасный режим</button><button onClick={() => openSection('Производительность')}><Wrench size={16}/>Настроить систему</button></div>
+      <div className="health-row"><div className="health-meter"><svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="42" className="health-track"/><circle cx="48" cy="48" r="42" className="health-value" style={{ strokeDasharray: 263.9, strokeDashoffset: 263.9 - (Math.max(0, Math.min(100, data.health ?? 0)) / 100) * 263.9 }}/></svg><div><span>{data.health ?? '—'}</span><small>из 100</small></div></div><div className="health-summary"><h2>{data.healthText || 'Анализ состояния системы'}</h2><p>Активных параметров: {data.activeTweaks ?? 0} · отключённых служб: {data.disabledServices ?? 0}</p><div className="health-actions"><button className="action-primary" disabled={busy} onClick={() => send('action', { command: 'analyzeSystem' })}><Activity size={16}/>Пересчитать состояние</button><button className="action-secondary" disabled={busy} onClick={() => send('action', { command: 'applyRecommendations' })}><ShieldCheck size={16}/>Применить рекомендации</button></div></div></div>
+      <div className="quick-actions"><span className="quick-actions-label">Быстрые действия</span><button disabled={busy} onClick={() => send('action', { command: 'createRestorePoint' })}><ShieldCheck size={16}/>Точка восстановления</button><button disabled={busy} onClick={() => send('action', { command: 'cleanTemp' })}><Trash2 size={16}/>Очистить временные файлы</button><button disabled={busy} onClick={() => send('action', { command: 'cleanTempAndRam' })}><MemoryStick size={16}/>Temp и RAM</button><button disabled={busy} onClick={() => send('action', { command: 'rebootSafeMode' })} title="Сохранить работу и перезагрузить ПК в безопасный режим"><RotateCcw size={16}/>Безопасный режим</button><button onClick={() => openSection('Производительность')}><Wrench size={16}/>Настроить систему</button></div>
+      {inlineProgressVisible && <div className="overview-action-progress" role="status" aria-live="polite">
+        <div className="apply-bar-head"><div className="apply-bar-title"><Activity size={14}/><span>{globalProgress.status || 'Выполняется действие…'}</span></div><div className="apply-bar-meta">{inlineIndeterminate ? <span>выполняется…</span> : <b>{Math.round(inlinePct)}%</b>}</div></div>
+        <div className={`apply-bar-track ${inlineIndeterminate ? 'apply-bar-track-running' : ''}`}><i className="apply-bar-fill" style={{ width: inlineIndeterminate ? '0%' : `${inlinePct}%` }}/></div>
+      </div>}
     </section>
     <Metric icon={Cpu} label="Процессор" value={data.cpu == null ? '—' : `${Math.round(data.cpu)}%`} detail={data.cpu == null ? 'сбор данных' : 'общая загрузка'} history={data.cpuHistory} color="blue"/>
     <Metric icon={MemoryStick} label="Оперативная память" value={data.ram == null ? '—' : `${Math.round(data.ram)}%`} detail={data.ramDetails || 'сбор данных'} history={data.ramHistory} color="violet"/>
     <section className="panel drives-panel"><div className="section-head"><div><div className="panel-kicker">Хранение</div><h2>Накопители</h2></div><button className="text-action" onClick={() => openSection('Диск')}>Открыть анализ диска<ArrowRight size={16}/></button></div>{data.drives?.length ? <div className="drive-list">{data.drives.slice(0, 4).map(d => <div className="drive-row" key={d.rootPath}><div className="drive-icon"><Disc3 size={16}/></div><div className="drive-meta"><strong>{d.displayName || d.rootPath}</strong><span>{d.availableFreeSpace} свободно · {d.totalSize}</span><div className="drive-track"><i style={{ width: `${d.usedPercentage}%` }}/></div></div><b>{Math.round(d.usedPercentage)}%</b></div>)}</div> : <div className="empty-inline"><HardDrive size={18}/><span>{data.driveStatus || 'Получаю инвентаризацию томов…'}</span></div>}</section>
     <section className="panel machine-panel"><div className="panel-kicker">Аппаратная конфигурация</div><h2>{data.cpuName}</h2><div className="machine-tags"><span><Cpu size={16}/>{data.threads || '—'} потоков</span><span><MemoryStick size={16}/>{data.totalRam || 'RAM —'}</span></div><div className="hardware-row"><span>GPU</span><strong>{data.gpuName}</strong><button className="subtle-arrow" onClick={() => openSection(data.gpuVendor === 'AMD' ? 'AMD GPU' : data.gpuVendor === 'NVIDIA' ? 'NVIDIA GPU' : 'Драйверы')}><ArrowUpRight size={16}/></button></div></section>
-    <section className="panel activity-panel"><div className="section-head"><div><div className="panel-kicker">Обслуживание</div><h2>Инструменты</h2></div><span className="quiet-count">4 действия</span></div><div className="tool-grid"><button onClick={() => send('action', { command: 'sfcScan' })}><span><ShieldCheck size={16}/></span><b>Проверка SFC</b><small>Целостность файлов Windows</small><ArrowRight size={16}/></button><button onClick={() => send('action', { command: 'dismRepair' })}><span><Wrench size={16}/></span><b>Восстановление DISM</b><small>Компоненты Windows</small><ArrowRight size={16}/></button><button onClick={() => openSection('Сеть & Пинг')}><span><Network size={16}/></span><b>Сетевой стек</b><small>Диагностика и DNS</small><ArrowRight size={16}/></button><button onClick={() => openSection('Драйверы')}><span><MonitorCog size={16}/></span><b>Драйверы</b><small>Проверка оборудования</small><ArrowRight size={16}/></button></div></section>
+    <section className="panel activity-panel"><div className="section-head"><div><div className="panel-kicker">Обслуживание</div><h2>Инструменты</h2></div><span className="quiet-count">4 действия</span></div><div className="tool-grid"><button disabled={busy} onClick={() => send('action', { command: 'sfcScan' })}><span><ShieldCheck size={16}/></span><b>Проверка SFC</b><small>Целостность файлов Windows</small><ArrowRight size={16}/></button><button disabled={busy} onClick={() => send('action', { command: 'dismRepair' })}><span><Wrench size={16}/></span><b>Восстановление DISM</b><small>Компоненты Windows</small><ArrowRight size={16}/></button><button onClick={() => openSection('Сеть & Пинг')}><span><Network size={16}/></span><b>Сетевой стек</b><small>Диагностика и DNS</small><ArrowRight size={16}/></button><button onClick={() => openSection('Драйверы')}><span><MonitorCog size={16}/></span><b>Драйверы</b><small>Проверка оборудования</small><ArrowRight size={16}/></button></div></section>
   </div>
 }
 
@@ -461,11 +486,11 @@ function BitLockerCard({ data }) {
         : !bitlocker.isLoading && !bitlocker.moduleAvailable ? 'BitLocker недоступен'
           : bitlocker.hasUnsupportedProtectedVolumes ? 'Удаление заблокировано'
             : isActive ? 'Выполняется операция'
-              : 'Полное удаление BitLocker'
+              : 'Удаление BitLocker'
   return <section className={`panel bitlocker-card ${bitlocker.isFeatureRemoved ? 'bitlocker-removed' : ''}`}>
     <div className="bitlocker-icon"><ShieldCheck size={18}/></div>
     <div className="bitlocker-copy">
-      <div className="panel-kicker">BitLocker · полное удаление компонента</div>
+      <div className="panel-kicker">BitLocker · удаление компонента</div>
       <h2>{stateTitle}</h2>
       {bitlocker.isLoading ? <p>Читаю состояние BitLocker и томов…</p>
         : bitlocker.error ? <p>{bitlocker.error}</p>
@@ -473,7 +498,7 @@ function BitLockerCard({ data }) {
             : bitlocker.isRemovalPending ? <p>Удаление компонента уже запланировано Windows. Перезагрузите ПК, чтобы завершить удаление.</p>
               : !bitlocker.moduleAvailable ? <p>Компонент BitLocker не установлен, отключён или недоступен в этой редакции Windows{bitlocker.featureState ? ` · компонент ${featureStateLabel(bitlocker.featureState)}` : ''}.</p>
                 : <>
-                  <p>Будут расшифрованы все фиксированные тома, затем компонент BitLocker будет удалён из Windows. TPM, загрузчик и пользовательские файлы не изменяются.</p>
+                  <p>Будут расшифрованы все фиксированные тома, после чего приложение попробует удалить компонент BitLocker из Windows. На новых сборках Windows компонент может быть защищённым системным компонентом и не удаляться через DISM — тогда тома останутся расшифрованными, а защита BitLocker будет снята. TPM, загрузчик и пользовательские файлы не изменяются.</p>
                   {!!blockedVolumes.length && <p className="bitlocker-warning">Удаление остановлено: обнаружены защищённые тома других типов — {blockedVolumes.map(volume => `${volume.mountPoint || 'без буквы'} (${volume.volumeType || 'тип неизвестен'})`).join(', ')}. Расшифруйте их вручную и отключите съёмные диски.</p>}
                   {isActive && <p className="bitlocker-progress">Операция выполняется в окне PowerShell. Не закрывайте его и не выключайте ПК; сводка обновляется автоматически.</p>}
                   {bitlocker.featureState && <small>Компонент Windows: {featureStateLabel(bitlocker.featureState)}</small>}
@@ -487,7 +512,7 @@ function BitLockerCard({ data }) {
     </div>
     <div className="bitlocker-actions">
       <button className="action-secondary" disabled={bitlocker.isBusy} onClick={() => send('bitlockerRefresh')}><RefreshCw size={16}/>Обновить</button>
-      {!bitlocker.isFeatureRemoved && !bitlocker.isRemovalPending && bitlocker.moduleAvailable && !bitlocker.error && <button className="action-danger" disabled={!canRemove} onClick={() => send('bitlockerAction', { action: 'fullRemove' })}>{bitlocker.isBusy ? 'Открываю PowerShell…' : isActive ? 'Операция выполняется' : 'Полностью удалить BitLocker'}</button>}
+      {!bitlocker.isFeatureRemoved && !bitlocker.isRemovalPending && bitlocker.moduleAvailable && !bitlocker.error && <button className="action-danger" disabled={!canRemove} onClick={() => send('bitlockerAction', { action: 'fullRemove' })}>{bitlocker.isBusy ? 'Открываю PowerShell…' : isActive ? 'Операция выполняется' : 'Расшифровать и удалить BitLocker'}</button>}
       {isActive && <span className="bitlocker-running">Выполняется</span>}
     </div>
   </section>
@@ -497,7 +522,8 @@ function ExperimentalModule({ data }) {
   const experimental = data.experimental || { mice: [] }
   const selected = experimental.mice?.find(item => item.mouseId === experimental.selectedMouseId)
   return <div className="module-workspace experimental-workspace">
-    <section className="panel experimental-intro"><div className="panel-kicker"><FlaskConical size={16}/>Экспериментальные параметры</div><h2>Приоритет USB-контроллера мыши и удаление BitLocker</h2><p>Показывает подключённую мышь и её PCI xHCI-контроллер. Переключатель меняет только DevicePriority выбранного контроллера; MSI не изменяется. Ниже можно полностью удалить BitLocker: сначала расшифровываются все фиксированные тома, затем удаляется компонент Windows. Прирост отклика не гарантирован.</p></section>
+    <section className="panel experimental-intro"><div className="panel-kicker"><FlaskConical size={16}/>Экспериментальные параметры</div><h2>Экспериментальные твики, приоритет USB-контроллера и удаление BitLocker</h2><p>Ниже собраны все твики с уровнем риска «Экспериментально»: планировщик CPU, таймеры, HPET, сетевой стек, Prefetch, парковка ядер, CPU-митигации, Sudo, Administrator protection и Energy Saver, а также UAC/Defender/службы обновлений. Они могут заметно влиять на стабильность, безопасность и энергопотребление. Ниже также доступны приоритет USB-контроллера мыши (меняет только DevicePriority выбранного контроллера; MSI не изменяется) и удаление компонента BitLocker с расшифровкой всех фиксированных томов (если компонент разрешает удаление; на защищённых сборках Windows компонент останется установленным, а тома будут расшифрованы). Прирост производительности не гарантирован.</p></section>
+    <TweakModule active="Экспериментальное" data={data}/>
     <BitLockerCard data={data}/>
     <section className="panel experimental-device"><div className="experimental-device-icon"><Usb size={20}/></div><div className="experimental-device-copy"><span className="panel-kicker">Мышь и контроллер</span><select value={selected?.mouseId || ''} disabled={experimental.isBusy} onChange={event=>send('experimentalMouseSelect',{mouseId:event.target.value})}>{experimental.mice?.map(item=><option key={item.mouseId} value={item.mouseId}>{item.mouseName}</option>)}</select><b>{selected?.controllerName || 'PCI USB-контроллер не найден'}</b><small>{selected ? `${selected.msiStatus} · текущий приоритет: ${selected.priorityText}` : 'Подключи мышь напрямую к USB-порту компьютера и обнови список.'}</small></div><button className="action-secondary" disabled={experimental.isBusy} onClick={()=>send('experimentalMouseRefresh')}><RefreshCw size={16}/>Обновить</button></section>
     <section className="panel experimental-toggle-panel"><div><div className="panel-kicker">Приоритет прерываний устройства</div><h3>Высокий приоритет контроллера</h3><p>Параметр записывается в конфигурацию выбранного контроллера. Для действия нужны права администратора и перезагрузка Windows.</p></div><label className={`state-toggle experimental-toggle ${selected?.isHighPriority?'state-toggle-on':''}`}><input type="checkbox" checked={!!selected?.isHighPriority} disabled={!selected?.canToggle||experimental.isBusy} onChange={event=>send('experimentalMouseToggle',{enabled:event.target.checked})}/><i/></label></section>
@@ -507,7 +533,7 @@ function ExperimentalModule({ data }) {
 
 function TweakModule({ active, data }) {
   const tweaks = data.tweaks || []
-  const riskClass = item => item.unsupportedOnHome ? 'unsupported' : item.risk === 'Опасно' ? 'high' : item.risk === 'Продвинутый' ? 'medium' : 'low'
+  const riskClass = item => item.unsupportedOnHome ? 'unsupported' : (item.risk === 'Опасно' || item.risk === 'Экспериментально') ? 'high' : item.risk === 'Продвинутый' ? 'medium' : 'low'
   return <div className="module-workspace tweak-workspace">
     <section className="panel tweak-header">
       <div className="section-head tweak-toolbar">

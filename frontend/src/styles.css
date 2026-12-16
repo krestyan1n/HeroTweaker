@@ -1148,6 +1148,9 @@ input[type="range"] { accent-color: var(--accent); }
 .apply-bar-error { border-color: rgba(209, 107, 107, .55); }
 .apply-bar-error .apply-bar-title svg { color: var(--red); }
 .apply-bar-error .apply-bar-fill { background: linear-gradient(90deg, color-mix(in srgb, var(--red) 75%, #fff), var(--red)); box-shadow: 0 0 12px rgba(209, 107, 107, .4); }
+.overview-action-progress { margin-top: 14px; padding: 10px 12px; border: 1px solid rgba(var(--accent-rgb), .28); border-radius: 8px; background: rgba(var(--accent-rgb), .06); }
+.overview-action-progress .apply-bar-head { margin-bottom: 7px; font-size: 12px; }
+.quick-actions button:disabled, .tool-grid button:disabled { opacity: .5; cursor: not-allowed; }
 
 /* Drivers toolbar progress */
 .driver-toolbar-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }

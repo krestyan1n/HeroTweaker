@@ -88,7 +88,7 @@ public class TweakViewModel : ObservableObject
     {
         RiskLevel.Safe => "Безопасно",
         RiskLevel.Advanced => "Продвинутый",
-        RiskLevel.Experimental => "Опасно",
+        RiskLevel.Experimental => "Экспериментально",
         _ => "Безопасно"
     };
 

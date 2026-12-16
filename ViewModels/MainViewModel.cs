@@ -277,7 +277,7 @@ public class MainViewModel : ObservableObject
         "NVIDIA GPU" => "Аудит NVIDIA-адаптера: конфигурация Windows, память видеокарты и готовность к диагностике производительности",
         "Бенчмарк" => "Захват выбранной запущенной игры: PresentMon, нагрузка CPU/RAM/GPU и доступные датчики",
         "Починка" => "Возврат системных параметров, которые могли повлиять на запуск игр и приложений",
-        "Экспериментальное" => "Ручные аппаратные параметры с резервной копией и точечным откатом",
+        "Экспериментальное" => "Экспериментальные твики, ручные аппаратные параметры и удаление BitLocker",
         "Настройки" => "Выбор цветовой палитры интерфейса, управление снимками реестра и кэшем",
         "Профили" => "Пресеты, пользовательские профили, экспорт/импорт и защита настроек от сброса после обновлений",
         _ => "Управление и глубокая оптимизация параметров операционной системы"
@@ -886,7 +886,7 @@ public class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsTweaksVisible));
                 OnPropertyChanged(nameof(IsSearchVisible));
                 OnPropertyChanged(nameof(CategorySubtitle));
-                if (IsTweaksVisible)
+                if (IsTweaksVisible || IsExperimentalVisible)
                     FilteredTweaks.Refresh();
 
                 if (value == "Информация")
@@ -1409,6 +1409,8 @@ public class MainViewModel : ObservableObject
         CleanTempAndRamCommand = new RelayCommand(async () =>
         {
             IsGlobalBusy = true;
+            IsProgressIndeterminate = true;
+            ProgressValue = 0;
             StatusMessage = "Комплексная очистка Temp и памяти...";
             try
             {
@@ -1440,6 +1442,8 @@ public class MainViewModel : ObservableObject
             finally
             {
                 IsGlobalBusy = false;
+                IsProgressIndeterminate = false;
+                ProgressValue = 0;
                 StatusMessage = string.Empty;
             }
         }, () => !IsGlobalBusy);
@@ -4062,12 +4066,13 @@ public class MainViewModel : ObservableObject
         string userWhy = "",
         string techWhy = "",
         string rebootReq = "После перезапуска службы или перезагрузки",
-        bool homeUnsupported = false)
+        bool homeUnsupported = false,
+        string category = "Службы")
     {
         if (_allTweaks.Any(t => t.Id == id)) return;
 
         string path = $@"SYSTEM\CurrentControlSet\Services\{srvName}";
-        var tweak = new RegistryTweak(id, name, desc, "Службы", RegistryHive.LocalMachine, path, "Start", 4, defMode);
+        var tweak = new RegistryTweak(id, name, desc, category, RegistryHive.LocalMachine, path, "Start", 4, defMode);
 
         Func<Task> revertAction = () => Task.Run(() =>
         {
@@ -4092,7 +4097,7 @@ public class MainViewModel : ObservableObject
 
         Func<TransactionRecord?> snapshotFunc = () =>
         {
-            var r = new TransactionRecord { TweakId = id, TweakName = name, Category = "Службы" };
+            var r = new TransactionRecord { TweakId = id, TweakName = name, Category = category };
             try
             {
                 var s = TransactionManager.CreateServiceSnapshot(srvName);
@@ -4712,6 +4717,196 @@ public class MainViewModel : ObservableObject
         _allTweaks.Add(vm);
     }
 
+    private void AddExperimentalCustomTweak(
+        ITweak tweak,
+        Func<Task> revertAction,
+        Func<TransactionRecord?> snapshotFunc,
+        RiskLevel risk,
+        string userWhy,
+        string techDetails,
+        string rebootReq,
+        bool homeUnsupported = false)
+    {
+        if (_allTweaks.Any(t => t.Id == tweak.Id)) return;
+
+        var vm = new TweakViewModel(tweak, revertAction, snapshotFunc, false, risk, homeUnsupported)
+        {
+            UserWhy = userWhy,
+            TechDetails = techDetails,
+            RebootText = rebootReq,
+            OnPendingStateChanged = () =>
+            {
+                OnPropertyChanged(nameof(PendingCount));
+                OnPropertyChanged(nameof(HasPendingChanges));
+            }
+        };
+        _allTweaks.Add(vm);
+    }
+
+    private void RegisterExperimentalTweaks()
+    {
+        RegTweak("exp_win32_priority_separation", "Экспериментально: квант планировщика 0x28", "Устанавливает Win32PrioritySeparation = 0x28 (короткий фиксированный квант без foreground-boost). Нет подтверждённого выигрыша, возможен рост переключений контекста и энергопотребления.", "Экспериментальное",
+            RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", 0x28, 2,
+            risk: RiskLevel.Experimental,
+            userWhy: "Экспериментальный профиль планировщика для проверки влияния на задержки и FPS. Может снизить пропускную способность CPU, повысить энергопотребление и ухудшить отзывчивость фоновых задач; сравнивай бенчмарком до и после.",
+            techWhy: "HKLM\\SYSTEM\\CurrentControlSet\\Control\\PriorityControl: Win32PrioritySeparation = 0x28 (40, DWORD). Исходное значение чаще всего 2 (0x2) или 0x26; при откате возвращается 2, а при откате из журнала — сохранённый снимок. Требуется перезагрузка ПК.",
+            rebootReq: "Требуется перезагрузка ПК");
+
+        RegTweak("exp_global_timer_resolution", "Экспериментально: глобальный таймер 0.5 мс", "Включает недокументированный параметр GlobalTimerResolutionRequests = 1. Разрешает приложениям глобально запрашивать высокое разрешение таймера; повышает частоту прерываний и энергопотребление.", "Экспериментальное",
+            RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests", 1, 0,
+            delKey: true,
+            risk: RiskLevel.Experimental,
+            userWhy: "Экспериментальный параметр ядра Windows 11 для восстановления старого глобального поведения таймера. Microsoft его не документирует; возможны рост энергопотребления, температуры и непредсказуемое влияние на разные игры.",
+            techWhy: "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\kernel: GlobalTimerResolutionRequests = 1 (DWORD). При откате значение удаляется. Требуется перезагрузка ПК.",
+            rebootReq: "Требуется перезагрузка ПК");
+
+        var hpet = new HpetPlatformClockTweak(
+            "exp_hpet_platform_clock",
+            "Экспериментально: принудительный platform clock (HPET)",
+            "Включает BCD-опцию useplatformclock true для использования платформенного таймера. Нет подтверждённого выигрыша; возможны ухудшение задержки, рост энергопотребления и проблемы с загрузкой.",
+            "Экспериментальное");
+        AddExperimentalCustomTweak(
+            hpet,
+            () => hpet.RollbackAsync(),
+            () =>
+            {
+                var record = new TransactionRecord { TweakId = hpet.Id, TweakName = hpet.Name, Category = hpet.Category };
+                try
+                {
+                    var snapshot = TransactionManager.CreateBcdSnapshot(HpetPlatformClockTweak.BcdElement);
+                    if (snapshot != null) record.Snapshots.Add(snapshot);
+                }
+                catch { }
+                return record;
+            },
+            RiskLevel.Experimental,
+            "Экспериментальная BCD-настройка таймера. HPET/platform clock может ухудшить задержки и энергопотребление на современных ПК; не включай без возможности откатить загрузку.",
+            "BCD (текущая запись {current}): bcdedit /set {current} useplatformclock true. При откате выполняется bcdedit /deletevalue {current} useplatformclock; для журнала сохраняется снимок BCD. Требуется перезагрузка ПК.",
+            "Требуется перезагрузка ПК");
+
+        var tcp = new TcpAllInterfacesLowLatencyTweak(
+            "exp_tcp_low_latency",
+            "Экспериментально: отключить Nagle на всех интерфейсах",
+            "Записывает TcpAckFrequency=1, TCPNoDelay=1 и TcpDelAckTicks=0 для всех сетевых интерфейсов TCP/IP. Нет подтверждённого выигрыша в современных играх, растёт число пакетов и прерываний.",
+            "Экспериментальное");
+        AddExperimentalCustomTweak(
+            tcp,
+            () => tcp.RollbackAsync(),
+            () =>
+            {
+                var record = new TransactionRecord { TweakId = tcp.Id, TweakName = tcp.Name, Category = tcp.Category };
+                try
+                {
+                    using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+                    using var root = baseKey.OpenSubKey(TcpAllInterfacesLowLatencyTweak.InterfacesPath);
+                    if (root != null)
+                    {
+                        foreach (var subKeyName in root.GetSubKeyNames())
+                        {
+                            var subKeyPath = $@"{TcpAllInterfacesLowLatencyTweak.InterfacesPath}\{subKeyName}";
+                            foreach (var valueName in TcpAllInterfacesLowLatencyTweak.ValueNames)
+                            {
+                                try
+                                {
+                                    var snapshot = TransactionManager.CreateRegistrySnapshot(RegistryHive.LocalMachine, subKeyPath, valueName);
+                                    if (snapshot != null) record.Snapshots.Add(snapshot);
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                }
+                catch { }
+                return record;
+            },
+            RiskLevel.Experimental,
+            "Экспериментальное отключение алгоритма Nagle сразу на всех сетевых интерфейсах. Может увеличить нагрузку на CPU и число пакетов; для обычного интернета и большинства современных игр выигрыш не подтверждён.",
+            "HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\*: TcpAckFrequency=1, TCPNoDelay=1, TcpDelAckTicks=0 (DWORD). При откате значения удаляются; снимки всех интерфейсов сохраняются в журнале транзакций. Требуется перезагрузка ПК.",
+            "Требуется перезагрузка ПК");
+
+        MultiRegTweak("exp_prefetch_disable", "Экспериментально: отключить Prefetch и Superfetch", "Устанавливает EnablePrefetcher=0 и EnableSuperfetch=0. На SSD может ухудшить запуск часто используемых программ; параметр считается устаревшим для современных накопителей.", "Экспериментальное",
+            new[]
+            {
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters", "EnablePrefetcher", 0, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters", "EnableSuperfetch", 0, 0, deleteValueOnRollback: true)
+            },
+            risk: RiskLevel.Experimental,
+            userWhy: "Экспериментальное отключение упреждающей загрузки Windows. Может немного снизить фоновую активность диска, но на SSD чаще ухудшает время запуска приложений и не даёт подтверждённого прироста FPS.",
+            techWhy: "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters: EnablePrefetcher = 0, EnableSuperfetch = 0 (DWORD). При откате значения удаляются (обычно Windows использует 3). Требуется перезагрузка ПК.",
+            rebootReq: "Требуется перезагрузка ПК");
+
+        var coreParking = new CoreParkingTweak(
+            "exp_core_parking_disable",
+            "Экспериментально: отключить парковку ядер",
+            "Устанавливает минимальную долю незапаркованных ядер 100% для активной схемы питания через powercfg (AC и DC). Может увеличить нагрев, энергопотребление и шум, особенно на ноутбуках.",
+            "Экспериментальное");
+        AddExperimentalCustomTweak(
+            coreParking,
+            () => coreParking.RollbackAsync(),
+            () =>
+            {
+                var record = new TransactionRecord { TweakId = coreParking.Id, TweakName = coreParking.Name, Category = coreParking.Category };
+                try
+                {
+                    var subKeyPath = CoreParkingTweak.GetActiveSchemeSettingSubKey();
+                    if (!string.IsNullOrWhiteSpace(subKeyPath))
+                    {
+                        foreach (var valueName in new[] { "ACSettingIndex", "DCSettingIndex" })
+                        {
+                            try
+                            {
+                                var snapshot = TransactionManager.CreateRegistrySnapshot(RegistryHive.LocalMachine, subKeyPath, valueName);
+                                if (snapshot != null) record.Snapshots.Add(snapshot);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+                catch { }
+                return record;
+            },
+            RiskLevel.Experimental,
+            "Экспериментальное отключение парковки ядер для текущей схемы питания. На ноутбуках и в простоях повышает энергопотребление и нагрев; выигрыш в играх зависит от CPU и не гарантирован.",
+            "powercfg /setacvalueindex <активная схема> SUB_PROCESSOR 0cc5b647-c1df-4637-891a-dec35c318583 100, то же для dc, затем /setactive. Исходные ACSettingIndex/DCSettingIndex сохраняются в experimental-originals.json и снимках транзакций; при откате восстанавливаются и выполняется /setactive.",
+            "Мгновенно");
+
+        MultiRegTweak("exp_cpu_mitigations_disable", "Экспериментально: отключить Spectre/Meltdown-митигации", "Устанавливает FeatureSettingsOverride = 3 и FeatureSettingsOverrideMask = 3, отключая основные программные CPU-митигации. Критически снижает защиту от Spectre/Meltdown — только для тестов и изолированных систем.", "Экспериментальное",
+            new[]
+            {
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "FeatureSettingsOverride", 3, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "FeatureSettingsOverrideMask", 3, 0, deleteValueOnRollback: true)
+            },
+            risk: RiskLevel.Experimental,
+            userWhy: "Экспериментальное снижение стоимости CPU-митигаций для диагностики влияния на производительность. Отключает защиту от Spectre/Meltdown и других атак по сторонним каналам; не используй на рабочей или подключённой к интернету системе.",
+            techWhy: "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management: FeatureSettingsOverride = 3, FeatureSettingsOverrideMask = 3 (DWORD). При откате значения удаляются. Требуется перезагрузка ПК.",
+            rebootReq: "Требуется перезагрузка ПК");
+
+        RegTweak("exp_sudo_disable", "Экспериментально: запретить Sudo for Windows", "Политика Sudo: Enabled = 0 (Disabled). Полностью запрещает sudo.exe даже при включённой настройке в параметрах Windows. Только Windows 11 24H2+ Pro/Enterprise/Education.", "Экспериментальное",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Sudo", "Enabled", 0, 0,
+            delKey: true,
+            risk: RiskLevel.Experimental,
+            userWhy: "Экспериментальная политика для проверки поведения sudo.exe. Запрещает использование Sudo for Windows; подходит только для Windows 11 24H2+ редакций Pro+, на Home и старых сборках не действует.",
+            techWhy: "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Sudo: Enabled = 0 (DWORD, режим Disabled по Sudo.admx). При откате значение удаляется; отсутствие политики разрешает sudo после включения в параметрах. Редакции Pro+.",
+            rebootReq: "Требуется перезагрузка ПК",
+            homeUnsupported: true);
+
+        RegTweak("exp_administrator_protection", "Экспериментально: включить Administrator protection", "Устанавливает TypeOfAdminApprovalMode = 2 (Admin Approval Mode with Administrator protection). Каждое повышение прав требует подтверждения Windows Hello/PIN/пароля и перезагрузки; ломает часть сценариев Hyper-V, WSL, сетевых дисков и LAPS.", "Экспериментальное",
+            RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "TypeOfAdminApprovalMode", 2, 1,
+            risk: RiskLevel.Experimental,
+            userWhy: "Экспериментальное включение Administrator protection из Windows 11 24H2/25H2 с KB5120998. Требуется настроенный Windows Hello или пароль; после перезагрузки каждое действие с правами администратора будет требовать подтверждения. Не включай при использовании Hyper-V, WSL под администратором, LAPS или сетевых дисков.",
+            techWhy: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System: TypeOfAdminApprovalMode = 2 (DWORD; 1 — Legacy Admin Approval Mode, 2 — Admin Approval Mode with Administrator protection). При откате возвращается 1. Поддерживается Windows 11 Home/Pro/Enterprise/Education с KB5120998; требуется Windows Hello и перезагрузка.",
+            rebootReq: "Требуется перезагрузка ПК");
+
+        RegTweak("exp_energy_saver_always_on", "Экспериментально: Energy Saver всегда включён", "Политика EnableEnergySaver = 1 включает постоянно активный режим энергосбережения. Снижает энергопотребление, но может ограничивать фоновую производительность; политика отмечена Microsoft как Insider Preview и доступна в редакциях Pro+.", "Экспериментальное",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Power\EnergySaver", "EnableEnergySaver", 1, 0,
+            delKey: true,
+            risk: RiskLevel.Experimental,
+            userWhy: "Экспериментальная проверка постоянно включённого Energy Saver. Продлевает автономность, но может снизить отзывчивость фоновых задач и игр; на Windows 11 24H2/25H2 требует проверки на конкретной сборке.",
+            techWhy: "HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\EnergySaver: EnableEnergySaver = 1 (DWORD, политика Power/Power.admx). При откате значение удаляется. Редакции Pro+ и более; возможна пометка Windows Insider Preview. Требуется перезагрузка ПК.",
+            rebootReq: "Требуется перезагрузка ПК",
+            homeUnsupported: true);
+    }
+
     private void RegisterTweaks()
     {
         _allTweaks.Clear();
@@ -4806,7 +5001,7 @@ public class MainViewModel : ObservableObject
             userWhy: "Подходит, если вы не используете удалённую помощь Windows. На сторонние программы удалённого доступа не влияет.",
             techWhy: "Remote Assistance: fAllowToGetHelp = 0. Отключает входящие сессии Windows Remote Assistance.");
 
-        RegTweak("uac_disable", "Полностью отключить UAC", "Отключает Admin Approval Mode для всей системы. Это более радикальный режим; обычно достаточно убрать запросы администратору.", "Приватность",
+        RegTweak("uac_disable", "Полностью отключить UAC", "Отключает Admin Approval Mode для всей системы. Это более радикальный режим; обычно достаточно убрать запросы администратору.", "Экспериментальное",
             RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA", 0, 1,
             risk: RiskLevel.Experimental,
             userWhy: "Отключает UAC целиком. Все процессы администратора получают полный токен без разделения на обычный и повышенный. Включай только если понимаешь последствия.",
@@ -4987,7 +5182,7 @@ public class MainViewModel : ObservableObject
             rebootReq: "После перезапуска Paint или перезагрузки",
             homeUnsupported: true);
 
-        RegTweak("ai_recall_remove", "Удалить компонент Windows Recall", "Отключает и удаляет компонент Recall на устройствах Copilot+ в Windows 11 24H2+. Существующие снимки удаляются безвозвратно.", "Приватность",
+        RegTweak("ai_recall_remove", "Удалить компонент Windows Recall", "Отключает и удаляет компонент Recall на устройствах Copilot+ в Windows 11 24H2+. Существующие снимки удаляются безвозвратно.", "Экспериментальное",
             RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "AllowRecallEnablement", 0, 1,
             delKey: true,
             risk: RiskLevel.Experimental,
@@ -4997,7 +5192,7 @@ public class MainViewModel : ObservableObject
             homeUnsupported: true);
 
         // 2. ПРОИЗВОДИТЕЛЬНОСТЬ И ИГРЫ
-        RegTweak("uac_silent_admin", "Убирать запрос UAC для администратора", "Автоматически одобряет запрос повышения прав от приложений. Обычные программы без запроса не принудительно запускаются от администратора.", "Производительность",
+        RegTweak("uac_silent_admin", "Убирать запрос UAC для администратора", "Автоматически одобряет запрос повышения прав от приложений. Обычные программы без запроса не принудительно запускаются от администратора.", "Экспериментальное",
             RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", 0, 5,
             risk: RiskLevel.Experimental,
             userWhy: "Если учётная запись входит в группу администраторов, приложения, которым нужны права администратора, смогут запускаться без постоянного окна подтверждения. UAC остаётся включённым, но проверка согласия для таких запусков отключается.",
@@ -5294,7 +5489,7 @@ public class MainViewModel : ObservableObject
             userWhy: "Служба сетевого обмена Media Player нужна только для DLNA-раздачи музыки и видео на телевизоры, приставки и консоли.",
             techWhy: "Служба Win32: WMPNetworkSvc (Windows Media Player Network Sharing Service). Переводится в Disabled (Start=4, по умолчанию Manual/3).");
 
-        RegTweak("defender_disable", "Отключить Windows Defender", "Блокирует встроенный защитник. ВНИМАНИЕ: Требует ручного отключения 'Защиты от подделки' в настройках безопасности!", "Службы",
+        RegTweak("defender_disable", "Отключить Windows Defender", "Блокирует встроенный защитник. ВНИМАНИЕ: Требует ручного отключения 'Защиты от подделки' в настройках безопасности!", "Экспериментальное",
             RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows Defender", "DisableAntiSpyware", 1, 0,
             risk: RiskLevel.Experimental,
             userWhy: "Полностью отключает фоновые проверки Windows Defender. Освобождает ОЗУ и процессор, но требует осторожности в интернете.",
@@ -5303,12 +5498,14 @@ public class MainViewModel : ObservableObject
         SrvTweak("service_wuauserv", "Остановить Центр Обновлений Windows", "Блокирует службу апдейтов (wuauserv). Вы перестанете получать системные патчи безопасности.", "wuauserv", 3,
             risk: RiskLevel.Experimental,
             userWhy: "Windows гарантированно перестанет скачивать обновления и перезагружать ПК во время вашей работы или каток.",
-            techWhy: "wuauserv (Windows Update). Останавливает обработку очередей агента обновления WUAU (Windows Update Automatic Updates).");
+            techWhy: "wuauserv (Windows Update). Останавливает обработку очередей агента обновления WUAU (Windows Update Automatic Updates).",
+            category: "Экспериментальное");
 
         SrvTweak("service_waasmedic", "Остановить службу WaaSMedicSvc", "Блокирует встроенного агента автоматического восстановления Windows Update.", "WaaSMedicSvc", 3,
             risk: RiskLevel.Experimental,
             userWhy: "Не дает операционной системе самостоятельно снова включить службу обновлений Windows в обход ваших настроек.",
-            techWhy: "WaaSMedicSvc (Windows Remediation Service). Встроенный компонент самовосстановления поврежденных файлов и служб апдейтов.");
+            techWhy: "WaaSMedicSvc (Windows Remediation Service). Встроенный компонент самовосстановления поврежденных файлов и служб апдейтов.",
+            category: "Экспериментальное");
 
         RegTweak("disable_delivery_optimization_service", "Полностью отключить службу Delivery Optimization", "Запрещает использование интернет-канала для скрытой раздачи обновлений.", "Службы",
             RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Services\DoSvc", "Start", 4, 2,
@@ -5576,6 +5773,8 @@ public class MainViewModel : ObservableObject
             techWhy: "WindowsUpdate: SetDisableUXWUAccess = 1 (DWORD, политика DisableUXWUAccess). Скрывает доступ к Windows Update в интерфейсе; при откате значение удаляется. Редакции Pro+/Enterprise/Education.",
             rebootReq: "После обновления политики (до 24 часов) или перезагрузки",
             homeUnsupported: true);
+
+        RegisterExperimentalTweaks();
 
         var orderedTweaks = _allTweaks
             .GroupBy(t => t.Category)

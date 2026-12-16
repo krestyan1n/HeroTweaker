@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.ServiceProcess;
@@ -113,6 +114,39 @@ public static class TransactionManager
         }
     }
 
+    public static BcdSnapshot? CreateBcdSnapshot(string element)
+    {
+        try
+        {
+            var output = RunBcdEdit("/enum", "{current}");
+            foreach (var line in output.Split('\n'))
+            {
+                var trimmed = line.Trim();
+                if (!trimmed.StartsWith(element, StringComparison.OrdinalIgnoreCase)) continue;
+                if (trimmed.Length == element.Length || !char.IsWhiteSpace(trimmed[element.Length])) continue;
+                var value = trimmed[element.Length..].Trim();
+                if (value.Length == 0) continue;
+                return new BcdSnapshot
+                {
+                    Element = element,
+                    ValueExisted = true,
+                    OriginalValue = value
+                };
+            }
+
+            return new BcdSnapshot
+            {
+                Element = element,
+                ValueExisted = false,
+                OriginalValue = null
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public static async Task CommitTransactionAsync(TransactionRecord record)
     {
         if (record == null) return;
@@ -154,6 +188,10 @@ public static class TransactionManager
                 else if (snapshot is ServiceSnapshot srvSnap)
                 {
                     RestoreServiceSnapshot(srvSnap);
+                }
+                else if (snapshot is BcdSnapshot bcdSnap)
+                {
+                    RestoreBcdSnapshot(bcdSnap);
                 }
             }
 
@@ -244,6 +282,52 @@ public static class TransactionManager
             }
         }
         catch { }
+    }
+
+    private static void RestoreBcdSnapshot(BcdSnapshot snap)
+    {
+        if (string.IsNullOrWhiteSpace(snap.Element)) return;
+
+        if (!snap.ValueExisted || string.IsNullOrWhiteSpace(snap.OriginalValue))
+        {
+            try { RunBcdEdit("/deletevalue", "{current}", snap.Element); }
+            catch { }
+            return;
+        }
+
+        RunBcdEdit("/set", "{current}", snap.Element, snap.OriginalValue);
+    }
+
+    private static string RunBcdEdit(params string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = System.IO.Path.Combine(Environment.SystemDirectory, "bcdedit.exe"),
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Не удалось запустить bcdedit.exe.");
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit(10000);
+        if (!process.HasExited)
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            throw new InvalidOperationException("bcdedit.exe не завершился за отведённое время.");
+        }
+        if (process.ExitCode != 0)
+        {
+            var details = string.IsNullOrWhiteSpace(error) ? output : error;
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(details)
+                ? $"bcdedit.exe завершился с кодом {process.ExitCode}."
+                : details.Trim());
+        }
+        return output.Trim();
     }
 
     private static void LoadHistory()

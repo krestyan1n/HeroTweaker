@@ -225,20 +225,33 @@ function Invoke-HeroBitLockerRemoval {
     )
   })
   if ($otherProtected.Count -gt 0) { throw 'Обнаружены защищённые тома других типов. Компонент BitLocker не удалён.' }
-  Write-Host 'Все фиксированные тома полностью расшифрованы. Удаляю компонент BitLocker из Windows...' -ForegroundColor Cyan
-  $result = Disable-WindowsOptionalFeature -Online -FeatureName BitLocker -Remove -NoRestart -ErrorAction Stop
-  if ($result.RestartNeeded) {
-    Write-Host 'Компонент BitLocker удалён. Перезагрузите Windows, чтобы завершить удаление.' -ForegroundColor Yellow
-  } else {
-    Write-Host 'Компонент BitLocker полностью удалён. Перезагрузка не требуется.' -ForegroundColor Green
+  Write-Host 'Все фиксированные тома полностью расшифрованы. Пробую удалить компонент BitLocker из Windows...' -ForegroundColor Cyan
+  try {
+    $result = Disable-WindowsOptionalFeature -Online -FeatureName BitLocker -Remove -NoRestart -ErrorAction Stop
+    if ($result.RestartNeeded) {
+      Write-Host 'Компонент BitLocker удалён. Перезагрузите Windows, чтобы завершить удаление.' -ForegroundColor Yellow
+    } else {
+      Write-Host 'Компонент BitLocker полностью удалён. Перезагрузка не требуется.' -ForegroundColor Green
+    }
+    Write-Host 'TPM, загрузчик и пользовательские файлы не изменялись.' -ForegroundColor Green
+  } catch {
+    $removalMessage = [string]$_.Exception.Message
+    $removalHResult = ''
+    try { $removalHResult = ('0x{0:X8}' -f $_.Exception.HResult) } catch {}
+    if ($removalMessage -match '0x800f0813|CBS_E_INVALID_INSTALL_STATE|not selectable|недоступно для изменения' -or $removalHResult -eq '0x800F0813') {
+      Write-Host 'ВНИМАНИЕ: компонент BitLocker нельзя удалить на этой сборке Windows.' -ForegroundColor Yellow
+      Write-Host 'Windows считает его защищённым системным компонентом (CBS 0x800f0813: Update BitLocker is not selectable).' -ForegroundColor Yellow
+      Write-Host 'Все фиксированные тома уже расшифрованы, защита BitLocker снята. Компонент Windows остаётся установленным; TPM, загрузчик и пользовательские файлы не изменялись.' -ForegroundColor Green
+      return
+    }
+    throw
   }
-  Write-Host 'TPM, загрузчик и пользовательские файлы не изменялись.' -ForegroundColor Green
 }
 try {
   Invoke-HeroBitLockerRemoval
 } catch {
   Write-Host ('ОШИБКА: ' + $_.Exception.Message) -ForegroundColor Red
-  Write-Host 'Если тома не были расшифрованы полностью, компонент BitLocker не удалялся; система продолжит работать как прежде.' -ForegroundColor Yellow
+  Write-Host 'Компонент BitLocker не был удалён; уже расшифрованные тома остаются расшифрованными, система продолжит работать как прежде.' -ForegroundColor Yellow
 }
 Write-Host ''
 Read-Host 'Нажмите Enter, чтобы закрыть окно'

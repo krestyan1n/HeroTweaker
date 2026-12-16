@@ -24,7 +24,8 @@ public enum SnapshotType
 {
     Registry,
     Service,
-    FileSystem
+    FileSystem,
+    Bcd
 }
 
 /// <summary>
@@ -35,6 +36,7 @@ public enum SnapshotType
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
 [JsonDerivedType(typeof(RegistrySnapshot), "registry")]
 [JsonDerivedType(typeof(ServiceSnapshot), "service")]
+[JsonDerivedType(typeof(BcdSnapshot), "bcd")]
 public abstract class StateSnapshot
 {
     public abstract SnapshotType Type { get; }
@@ -57,6 +59,14 @@ public sealed class ServiceSnapshot : StateSnapshot
     public string ServiceName { get; set; } = string.Empty;
     public ServiceStartMode OriginalStartType { get; set; }
     public ServiceControllerStatus OriginalStatus { get; set; }
+}
+
+public sealed class BcdSnapshot : StateSnapshot
+{
+    public override SnapshotType Type => SnapshotType.Bcd;
+    public string Element { get; set; } = string.Empty;
+    public bool ValueExisted { get; set; }
+    public string? OriginalValue { get; set; }
 }
 
 /// <summary>

@@ -3,7 +3,7 @@
 <p align="center"><strong>Локальная инженерная утилита для тонкой настройки, диагностики и обслуживания Windows 10/11.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/krestyan1n/HeroTweaker/releases/tag/v0.9.6"><img src="https://img.shields.io/badge/version-0.9.6-38BDF8?style=for-the-badge" alt="Версия 0.9.6"></a>
+  <a href="https://github.com/krestyan1n/HeroTweaker/releases/tag/v0.9.6.1"><img src="https://img.shields.io/badge/version-0.9.6.1-38BDF8?style=for-the-badge" alt="Версия 0.9.6.1"></a>
   <a href="#системные-требования"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0EA5E9?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11 x64"></a>
   <a href="#сборка-из-исходников"><img src="https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10"></a>
   <a href="#интерфейс"><img src="https://img.shields.io/badge/UI-React%2019%20%2B%20Vite-06B6D4?style=for-the-badge&logo=react&logoColor=white" alt="React 19 + Vite"></a>
@@ -11,7 +11,7 @@
 
 > HeroTweaker не выполняет действия в фоне: операции запускаются пользователем, а изменения реестра и служб фиксируются в истории для последующего отката. Приложение работает с правами администратора и использует собственные диалоги подтверждения.
 
-**Версия 0.9.6** — 134 обратимых твика, обновление драйверов с выбором, точкой восстановления и откатом, расширенное самообновление с проверкой хешей, профили и защита настроек от дрейфа, поддержка Windows Home и новые твики обновлений, приватности и ИИ.
+**Версия 0.9.6.1** — 144 обратимых твика, включая 16 экспериментальных в отдельном списке, единый прогресс-бар для применения изменений и действий (включая кнопки сводки), обновление драйверов с выбором и откатом, профили и защита настроек от дрейфа, самообновление с проверкой хешей, поддержка Windows Home и исправленная обработка удаления BitLocker на защищённых сборках Windows.
 
 ---
 
@@ -55,7 +55,7 @@
 
 ### Системные твики и история
 
-- **134 обратимых твика** в категориях «Приватность», «Производительность», «Службы Windows», «Интерфейс Windows», «Обновления», «Диск» и других; твики, недоступные на Windows Home, помечаются предупреждением и не включаются.
+- **144 обратимых твика**, включая 16 экспериментальных в отдельном списке раздела «Экспериментальное»; твики, недоступные на Windows Home, помечаются предупреждением и не включаются.
 - Отдельные описания «Зачем это нужно» и технические детали с путями реестра и затрагиваемыми параметрами.
 - Очередь изменений: переключатели сначала формируют план, затем применяются кнопкой **«Применить»**; неприменённые изменения можно сбросить.
 - **Журнал транзакций и откат** поддерживаемых изменений; снимки реестра и служб сохраняются в `transactions.json`.
@@ -130,8 +130,9 @@
 
 ### Экспериментальное
 
+- **Экспериментальные твики**: единый список из 16 параметров с меткой «Экспериментально»: UAC (`uac_disable`, `uac_silent_admin`), удаление компонента Recall (`ai_recall_remove`), Defender (`defender_disable`), службы `wuauserv` и `WaaSMedicSvc`, а также `Win32PrioritySeparation = 0x28`, `GlobalTimerResolutionRequests = 1`, HPET (`useplatformclock`), отключение Nagle на всех интерфейсах, отключение Prefetch/Superfetch, парковка ядер, CPU-митигации (`FeatureSettingsOverride`), запрет Sudo, Administrator protection и Energy Saver. Для HPET и парковки ядер сохраняются снимки/исходные значения для отката.
 - **Приоритет USB-контроллера мыши**: выбор подключённой мыши и её PCI xHCI-контроллера, изменение только `DevicePriority` выбранного контроллера. MSI не изменяется, прирост отклика не гарантируется.
-- **Полное удаление BitLocker**: проверка состояния компонента и томов, расшифровка всех фиксированных томов, затем удаление компонента Windows через отдельное окно PowerShell с прогрессом. TPM, загрузчик и пользовательские файлы не изменяются. Удаление блокируется при наличии защищённых томов других типов или уже идущей расшифровки.
+- **Удаление BitLocker**: проверка состояния компонента и томов, расшифровка всех фиксированных томов, затем попытка удаления компонента Windows через отдельное окно PowerShell с прогрессом. На защищённых сборках Windows (CBS 0x800f0813, `BitLocker is not selectable`) компонент не удаляется, но тома остаются расшифрованными, защита снимается, а приложение показывает понятное предупреждение. TPM, загрузчик и пользовательские файлы не изменяются. Удаление блокируется при наличии защищённых томов других типов или уже идущей расшифровки.
 
 ### Среда разработки
 
@@ -142,6 +143,7 @@
 ## Интерфейс
 
 - Новая оболочка **Workbench**: сгруппированная боковая навигация, рабочая область и боковая аппаратная сводка.
+- Единый плавающий прогресс-бар показывается при применении твиков и во время любых длительных действий, включая кнопки сводки; кнопки действий блокируются до завершения операции.
 - **React 19 + Vite + Tailwind CSS 4** внутри WebView2; интерфейс собирается локально и не требует веб-страниц или сетевых ресурсов для работы.
 - Живой интерактивный фон, реагирующий на положение указателя; короткие переходы учитывают системную настройку уменьшения движения.
 - Цветные стеклянные панели, метрики CPU/RAM, карточки и адаптивная компоновка.
@@ -173,8 +175,8 @@
 ## Установка и запуск
 
 1. Скачайте один из файлов в разделе **Releases**:
-   - `HeroTweaker-0.9.6-win-x64-setup.exe` — установщик с выбором папки, ярлыками и штатным деинсталлятором;
-   - `HeroTweaker-0.9.6-win-x64-portable.zip` — портативный архив;
+   - `HeroTweaker-0.9.6.1-win-x64-setup.exe` — установщик с выбором папки, ярлыками и штатным деинсталлятором;
+   - `HeroTweaker-0.9.6.1-win-x64-portable.zip` — портативный архив;
    - `HeroTweaker-win-x64.zip` — ZIP для встроенного автообновления (прикладывается к стабильному релизу).
 2. Запустите `HeroTweaker.exe`. Релизная сборка self-contained: отдельная установка .NET Runtime не требуется.
 3. Для изменения HKLM, служб, DNS, сетевых параметров и системных компонентов приложение запросит права администратора.
@@ -236,7 +238,7 @@ dotnet build HeroTweaker.csproj --no-restore
 ### Полная релизная публикация
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Publish-Release.ps1 -Version 0.9.6
+powershell -ExecutionPolicy Bypass -File .\scripts\Publish-Release.ps1 -Version 0.9.6.1
 ```
 
 Скрипт собирает React/Tailwind-интерфейс, публикует self-contained приложение для `win-x64` и создаёт:
@@ -249,15 +251,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Publish-Release.ps1 -Version 
 После публикации приложения:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Build-Installer.ps1 -Configuration Release -Version 0.9.6 -SkipAppBuild
+powershell -ExecutionPolicy Bypass -File .\scripts\Build-Installer.ps1 -Configuration Release -Version 0.9.6.1 -SkipAppBuild
 ```
 
 Скрипт собирает деинсталлятор и установщик с встроенным payload, а также формирует:
 
-- `artifacts\installer\HeroTweaker-0.9.6-win-x64-setup.exe`
-- `artifacts\installer\HeroTweaker-0.9.6-win-x64-setup.exe.sha256`
-- `artifacts\release\HeroTweaker-0.9.6-win-x64-portable.zip`
-- `artifacts\release\HeroTweaker-0.9.6-win-x64-portable.zip.sha256`
+- `artifacts\installer\HeroTweaker-0.9.6.1-win-x64-setup.exe`
+- `artifacts\installer\HeroTweaker-0.9.6.1-win-x64-setup.exe.sha256`
+- `artifacts\release\HeroTweaker-0.9.6.1-win-x64-portable.zip`
+- `artifacts\release\HeroTweaker-0.9.6.1-win-x64-portable.zip.sha256`
 
 ---
 
@@ -285,7 +287,7 @@ HeroTweakerLLM/
 
 ## Статус и обратная связь
 
-- Текущая версия: **`0.9.6`**.
+- Текущая версия: **`0.9.6.1`**.
 - Релизы и готовые сборки: [GitHub Releases](https://github.com/krestyan1n/HeroTweaker/releases).
 - Проект активно развивается: идеи, сообщения об ошибках и предложения по улучшению приветствуются в [Issues](https://github.com/krestyan1n/HeroTweaker/issues).
 
