@@ -56,13 +56,22 @@ public partial class WebShellWindow : Window
         InitializeComponent();
         _viewModel = new MainViewModel();
         _viewModel.NotificationRaised += (message, kind) => Dispatcher.BeginInvoke(new Action(() => SendToast(message, kind)));
+        _viewModel.DriverStateChanged += () => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(SendDriversPatch));
         _viewModel.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(MainViewModel.IsGlobalBusy) && _viewModel.IsGlobalBusy)
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
-                {
-                    if (_viewModel.IsGlobalBusy && !string.IsNullOrWhiteSpace(_viewModel.StatusMessage)) SendToast(_viewModel.StatusMessage, "progress");
-                }));
+            if (args.PropertyName is nameof(MainViewModel.IsTweakApplying)
+                or nameof(MainViewModel.TweakApplyStatus)
+                or nameof(MainViewModel.TweakApplyTone)
+                or nameof(MainViewModel.TweakApplyProgress)
+                or nameof(MainViewModel.TweakApplyDone)
+                or nameof(MainViewModel.TweakApplyTotal))
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(SendApplyProgress));
+            }
+            else if (args.PropertyName == nameof(MainViewModel.IsGlobalBusy) && !_viewModel.IsGlobalBusy)
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(SendSnapshot));
+            }
         };
         Title = $"HeroTweaker v{_viewModel.AppVersionDisplay}";
         DataContext = _viewModel;
@@ -269,6 +278,16 @@ public partial class WebShellWindow : Window
                 case "tweakAction":
                     RunTweakAction(ReadString(root, "command"));
                     break;
+                case "driverTarget":
+                    SetDriverTarget(ReadString(root, "id"), ReadBool(root, "value"));
+                    break;
+                case "driverSelectAll":
+                    _viewModel.SetAllDriverUpdatesSelected(ReadBool(root, "value"));
+                    SendSnapshot();
+                    break;
+                case "driverCancel":
+                    _viewModel.CancelDriverInstall();
+                    break;
                 case "experimentalMouseSelect":
                     if (!_experimentalMouseBusy)
                     {
@@ -381,6 +400,34 @@ public partial class WebShellWindow : Window
                     break;
                 case "themeSelect":
                     SelectTheme(ReadString(root, "id"));
+                    break;
+                case "profileApply":
+                    await _viewModel.ApplyProfileAsync(ReadString(root, "id"));
+                    SendSnapshot();
+                    break;
+                case "profileSaveCurrent":
+                    _viewModel.SaveCurrentAsCustomProfile(ReadString(root, "name"));
+                    SendSnapshot();
+                    break;
+                case "profileDelete":
+                    _viewModel.DeleteCustomProfile(ReadString(root, "id"));
+                    SendSnapshot();
+                    break;
+                case "settingsExport":
+                    await _viewModel.ExportSettingsAsync();
+                    SendSnapshot();
+                    break;
+                case "settingsImport":
+                    await _viewModel.ImportSettingsAsync();
+                    SendSnapshot();
+                    break;
+                case "checkDrift":
+                    await _viewModel.CheckDriftAsync(manual: true);
+                    SendSnapshot();
+                    break;
+                case "restoreDrift":
+                    await _viewModel.RestoreDriftedTweaksAsync();
+                    SendSnapshot();
                     break;
                 case "inspectInput":
                     _viewModel.InspectCommandInput = ReadString(root, "value");
@@ -559,6 +606,8 @@ public partial class WebShellWindow : Window
                 targetState = item.TargetState,
                 hasPending = item.HasPendingChange,
                 risk = item.RiskText,
+                unsupportedOnHome = item.IsUnsupportedOnHome,
+                isAvailable = item.IsAvailable,
                 userWhy = item.UserWhy,
                 technicalDetails = item.TechDetails,
                 reboot = item.RebootText,
@@ -711,20 +760,7 @@ public partial class WebShellWindow : Window
                     impact = item.ImpactText,
                 }).ToArray(),
             } : null,
-            drivers = _viewModel.SelectedCategory == "Драйверы" ? new
-            {
-                isRunning = _viewModel.IsConsoleRunning,
-                progress = _viewModel.DriverProgress,
-                hasUpdates = _viewModel.HasDriverUpdates,
-                status = _viewModel.FoundDriversStatusText,
-                logs = _viewModel.ConsoleLogs.TakeLast(120).Select(item => new
-                {
-                    time = item.FormattedTime,
-                    prefix = item.Prefix,
-                    message = item.Message,
-                    level = item.Level.ToString(),
-                }).ToArray(),
-            } : null,
+            drivers = _viewModel.SelectedCategory == "Драйверы" ? BuildDriversState() : null,
             developer = _viewModel.SelectedCategory == "Developer" ? new
             {
                 isScanning = _viewModel.IsDevScanning,
@@ -780,6 +816,15 @@ public partial class WebShellWindow : Window
                 isUpdateInstalling = _viewModel.IsUpdateInstalling,
                 hasUpdateAvailable = _viewModel.HasUpdateAvailable,
                 canInstallUpdate = _viewModel.CanInstallUpdate,
+                releaseNotes = _viewModel.ReleaseNotes,
+                skippedVersion = _viewModel.SkippedVersionTag,
+                hasSkippedVersion = !string.IsNullOrEmpty(_viewModel.SkippedVersionTag),
+                sameAsSkipped = !string.IsNullOrEmpty(_viewModel.LatestVersionTag) && string.Equals(_viewModel.LatestVersionTag, _viewModel.SkippedVersionTag, StringComparison.OrdinalIgnoreCase),
+                isPreviousChecking = _viewModel.IsPreviousReleaseChecking,
+                previousVersionStatus = _viewModel.PreviousVersionStatus,
+                previousVersionTag = _viewModel.PreviousVersionTag,
+                previousVersionNotes = _viewModel.PreviousVersionNotes,
+                canInstallPrevious = _viewModel.CanInstallPreviousUpdate,
                 history = _viewModel.AuditHistory.Take(80).Select(item => new
                 {
                     id = item.Id,
@@ -795,6 +840,9 @@ public partial class WebShellWindow : Window
             pendingCount = _viewModel.PendingCount,
             hasPendingChanges = _viewModel.HasPendingChanges,
             isGlobalBusy = _viewModel.IsGlobalBusy,
+            isWindowsHome = _viewModel.IsWindowsHomeEdition,
+            profiles = _viewModel.SelectedCategory == "Профили" ? BuildProfilesState() : null,
+            tweakApply = BuildTweakApplyState(),
             searchText = _viewModel.SearchText,
             network = _viewModel.SelectedCategory == "Сеть & Пинг" ? new
             {
@@ -897,10 +945,124 @@ public partial class WebShellWindow : Window
         AppWebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(patch));
     }
 
+    private object BuildProfilesState()
+    {
+        _viewModel.EnsureDriftStateLoaded();
+        var presets = _viewModel.GetBuiltInPresets();
+        return new
+        {
+            presets = presets.Select(preset => new
+            {
+                id = preset.Id,
+                name = preset.Name,
+                description = preset.Description,
+                tweakCount = preset.TweakIds.Count,
+                categories = preset.Categories,
+                tweaks = preset.TweakNames,
+            }).ToArray(),
+            customProfiles = _viewModel.CustomProfiles.Select(profile => new
+            {
+                id = profile.Id,
+                name = profile.Name,
+                tweakCount = profile.TweakIds.Count,
+                tweakNames = profile.TweakIds.Select(id => _viewModel.ResolveTweakName(id)).ToArray(),
+                createdAt = profile.CreatedAt.ToString("dd.MM.yyyy HH:mm"),
+            }).ToArray(),
+            enabledCount = _viewModel.EnabledTweakCount,
+            drift = new
+            {
+                isChecking = _viewModel.IsDriftChecking,
+                isRestoring = _viewModel.IsDriftRestoring,
+                lastCheck = _viewModel.LastDriftCheckText,
+                driftedCount = _viewModel.DriftedTweaks.Count,
+                baselineCount = _viewModel.DriftBaselineCount,
+                drifted = _viewModel.DriftedTweaks.Select(item => new
+                {
+                    id = item.Id,
+                    name = item.Name,
+                    category = item.Category,
+                }).ToArray(),
+                sessions = _viewModel.DriftSessions.Select(session => new
+                {
+                    id = session.Id,
+                    time = session.Timestamp.ToString("dd.MM.yyyy HH:mm:ss"),
+                    foundCount = session.FoundCount,
+                    restoredCount = session.RestoredCount,
+                    status = session.Status,
+                    tweakNames = session.TweakNames,
+                }).ToArray(),
+            }
+        };
+    }
+
     private void SendToast(string message, string kind = "info")
     {
         if (_webViewInitialized)
             AppWebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "toast", id = Interlocked.Increment(ref _toastSequence), message, kind, duration = 5000 }));
+    }
+
+    private object BuildTweakApplyState() => new
+    {
+        active = _viewModel.IsTweakApplying,
+        tone = _viewModel.TweakApplyTone,
+        status = _viewModel.TweakApplyStatus,
+        progress = _viewModel.TweakApplyProgress,
+        done = _viewModel.TweakApplyDone,
+        total = _viewModel.TweakApplyTotal,
+    };
+
+    private void SendApplyProgress()
+    {
+        if (!_webViewInitialized) return;
+        var patch = new { type = "applyProgress", payload = new { tweakApply = BuildTweakApplyState() } };
+        AppWebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(patch));
+    }
+
+    private object BuildDriversState() => new
+    {
+        isRunning = _viewModel.IsConsoleRunning,
+        isInstalling = _viewModel.IsDriverInstalling,
+        phase = _viewModel.DriverInstallPhaseName,
+        message = _viewModel.DriverInstallMessage,
+        progress = _viewModel.DriverProgress,
+        hasUpdates = _viewModel.HasDriverUpdates,
+        status = _viewModel.FoundDriversStatusText,
+        rebootRequired = _viewModel.DriverRebootRequired,
+        canCancel = _viewModel.CanCancelDriverInstall,
+        selectedCount = _viewModel.SelectedDriverUpdateCount,
+        updates = _viewModel.FoundDriverUpdates.Select(item => new
+        {
+            id = item.Id,
+            title = item.Title,
+            description = item.Description,
+            size = item.SizeText,
+            sizeBytes = item.SizeBytes,
+            isSelected = item.IsSelected,
+            statusText = item.StatusText,
+            statusKind = item.StatusKind,
+            progress = item.Progress,
+        }).ToArray(),
+        logs = _viewModel.ConsoleLogs.TakeLast(120).Select(item => new
+        {
+            time = item.FormattedTime,
+            prefix = item.Prefix,
+            message = item.Message,
+            level = item.Level.ToString(),
+        }).ToArray(),
+    };
+
+    private void SendDriversPatch()
+    {
+        if (!_webViewInitialized) return;
+        if (_viewModel.SelectedCategory != "Драйверы") return;
+        var patch = new { type = "driversPatch", payload = new { drivers = BuildDriversState() } };
+        AppWebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(patch));
+    }
+
+    private void SetDriverTarget(string id, bool value)
+    {
+        _viewModel.SetDriverUpdateSelection(id, value);
+        SendSnapshot();
     }
 
     private void RunAction(string command)
@@ -1183,7 +1345,7 @@ public partial class WebShellWindow : Window
     private void SetTweakTarget(string id, bool value)
     {
         var tweak = _viewModel.FilteredTweaks.Cast<TweakViewModel>().FirstOrDefault(item => item.Id == id);
-        if (tweak != null && !_viewModel.IsGlobalBusy)
+        if (tweak != null && !_viewModel.IsGlobalBusy && (tweak.IsAvailable || !value))
         {
             var previousTarget = tweak.TargetState;
             tweak.TargetState = value;
@@ -1256,6 +1418,10 @@ public partial class WebShellWindow : Window
             case "checkUpdates": Execute(_viewModel.CheckForUpdatesCommand); break;
             case "installUpdate": Execute(_viewModel.InstallUpdateCommand); break;
             case "openRelease": Execute(_viewModel.OpenUpdateUrlCommand); break;
+            case "skipUpdateVersion": Execute(_viewModel.SkipUpdateVersionCommand); break;
+            case "clearSkippedVersion": Execute(_viewModel.ClearSkippedVersionCommand); break;
+            case "checkPreviousRelease": Execute(_viewModel.CheckPreviousReleaseCommand); break;
+            case "installPreviousVersion": Execute(_viewModel.InstallPreviousVersionCommand); break;
             case "installDriverUpdates": Execute(_viewModel.InstallDriverUpdatesCommand); break;
             case "restorePoint": Execute(_viewModel.CreateRestorePointCommand); break;
             case "cleanDiskCache": Execute(_viewModel.ClearDiskCacheCommand); break;
@@ -1854,7 +2020,7 @@ public partial class WebShellWindow : Window
     private static bool IsKnownCategory(string category) => category is
         "Информация" or "Диск" or "Драйверы" or "AMD GPU" or "NVIDIA GPU" or "Приложения" or
         "Developer" or "Автозагрузка" or "Сеть & Пинг" or "Приватность" or "Производительность" or
-        "Службы" or "Интерфейс" or "Обновления" or "Настройки" or "Бенчмарк" or "Починка" or "Экспериментальное";
+        "Службы" or "Интерфейс" or "Обновления" or "Настройки" or "Профили" or "Бенчмарк" or "Починка" or "Экспериментальное";
 
     private static string ReadString(JsonElement element, string property) =>
         element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String

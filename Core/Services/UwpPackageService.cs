@@ -45,19 +45,23 @@ try { $provisioned = @(Get-AppxProvisionedPackage -Online | ForEach-Object {
 }) } catch { }
 $map = @{}
 foreach ($p in $provisioned) { if ($p.Name -like 'Microsoft.*' -and $p.Name -notmatch '^(Microsoft\.VCLibs|Microsoft\.NET\.Native|Microsoft\.UI\.Xaml|Microsoft\.WindowsAppRuntime)' -and -not $map.ContainsKey($p.Name)) { $map[$p.Name]=$p } }
-$result = foreach ($p in $installed) {
-  if ($p.Name -like 'Microsoft.*' -and $p.Name -notmatch '^(Microsoft\.VCLibs|Microsoft\.NET\.Native|Microsoft\.UI\.Xaml|Microsoft\.WindowsAppRuntime)') {
-    $prov = $map[$p.Name]
-    if ($prov) { $p | Add-Member -NotePropertyName IsProvisioned -NotePropertyValue $true -Force; $p | Add-Member -NotePropertyName ProvisionedPackageName -NotePropertyValue $prov.ProvisionedPackageName -Force; $p | Add-Member -NotePropertyName PackagePath -NotePropertyValue $prov.PackagePath -Force }
-    $p
+$result = @(
+  foreach ($p in $installed) {
+    if ($p.Name -like 'Microsoft.*' -and $p.Name -notmatch '^(Microsoft\.VCLibs|Microsoft\.NET\.Native|Microsoft\.UI\.Xaml|Microsoft\.WindowsAppRuntime)') {
+      $prov = $map[$p.Name]
+      if ($prov) { $p | Add-Member -NotePropertyName IsProvisioned -NotePropertyValue $true -Force; $p | Add-Member -NotePropertyName ProvisionedPackageName -NotePropertyValue $prov.ProvisionedPackageName -Force; $p | Add-Member -NotePropertyName PackagePath -NotePropertyValue $prov.PackagePath -Force }
+      $p
+    }
   }
-}
-foreach ($p in $provisioned) { if ($p.Name -like 'Microsoft.*' -and $p.Name -notmatch '^(Microsoft\.VCLibs|Microsoft\.NET\.Native|Microsoft\.UI\.Xaml|Microsoft\.WindowsAppRuntime)' -and -not ($installed.Name -contains $p.Name)) { $p }
-}
-$result | ConvertTo-Json -Depth 4 -Compress
+  foreach ($p in $provisioned) { if ($p.Name -like 'Microsoft.*' -and $p.Name -notmatch '^(Microsoft\.VCLibs|Microsoft\.NET\.Native|Microsoft\.UI\.Xaml|Microsoft\.WindowsAppRuntime)' -and -not ($installed.Name -contains $p.Name)) { $p } }
+)
+if ($result.Count -eq 0) { '[]' } else { $result | ConvertTo-Json -Depth 4 -Compress }
 ";
-        var json = RunPowerShell(script);
+        var json = RunPowerShell(script).Trim();
         if (string.IsNullOrWhiteSpace(json)) return (IReadOnlyList<UwpPackageModel>)Array.Empty<UwpPackageModel>();
+        var jsonStart = json.IndexOfAny(new[] { '[', '{' });
+        if (jsonStart < 0) throw new InvalidOperationException("PowerShell вернул не JSON при получении списка UWP.");
+        if (jsonStart > 0) json = json[jsonStart..];
         using var document = JsonDocument.Parse(json);
         var entries = document.RootElement.ValueKind == JsonValueKind.Array
             ? document.RootElement.EnumerateArray().ToArray()

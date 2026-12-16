@@ -95,6 +95,25 @@ public class MainViewModel : ObservableObject
     private CancellationTokenSource? _diskScanCts;
     private DispatcherTimer? _telemetryTimer;
 
+    // === ПРОФИЛИ, ЭКСПОРТ И ЗАЩИТА ОТ СБРОСА ===
+    private readonly List<CustomTweakProfile> _customProfiles = new();
+    public IReadOnlyList<CustomTweakProfile> CustomProfiles => _customProfiles;
+    private readonly List<DriftedTweakInfo> _driftedTweaks = new();
+    public IReadOnlyList<DriftedTweakInfo> DriftedTweaks => _driftedTweaks;
+    public ObservableCollection<DriftSessionRecord> DriftSessions { get; } = new();
+    private DriftState _driftState = new();
+    private bool _driftStateInitialized;
+    private DispatcherTimer? _driftTimer;
+    private bool _isDriftChecking;
+    public bool IsDriftChecking { get => _isDriftChecking; private set { if (SetField(ref _isDriftChecking, value)) CommandManager.InvalidateRequerySuggested(); } }
+    private bool _isDriftRestoring;
+    public bool IsDriftRestoring { get => _isDriftRestoring; private set { if (SetField(ref _isDriftRestoring, value)) CommandManager.InvalidateRequerySuggested(); } }
+    private string _lastDriftCheckText = "Проверка ещё не выполнялась.";
+    public string LastDriftCheckText { get => _lastDriftCheckText; private set => SetField(ref _lastDriftCheckText, value); }
+    private string _lastDriftSignature = string.Empty;
+    public int EnabledTweakCount => _allTweaks.Count(t => t.CurrentState);
+    public int DriftBaselineCount => _driftState.ExpectedTweakIds.Count;
+
     // === ОБНОВЛЕНИЯ GITHUB ===
     private bool _hasUpdateAvailable;
     public bool HasUpdateAvailable
@@ -146,18 +165,55 @@ public class MainViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(UpdateActionText));
                 OnPropertyChanged(nameof(CanInstallUpdate));
+                OnPropertyChanged(nameof(CanInstallPreviousUpdate));
                 CommandManager.InvalidateRequerySuggested();
             }
         }
     }
     public string UpdateActionText => IsUpdateChecking ? "Проверяю..." : IsUpdateInstalling ? "Установка..." : "Проверить обновления";
     private UpdateCheckResult? _availableUpdate;
+    private UpdateCheckResult? _previousUpdate;
     public bool CanInstallUpdate => _availableUpdate?.CanInstall == true && HasUpdateAvailable && !IsUpdateInstalling;
+
+    private string _releaseNotes = string.Empty;
+    public string ReleaseNotes { get => _releaseNotes; private set => SetField(ref _releaseNotes, value); }
+
+    private string _skippedVersionTag = string.Empty;
+    public string SkippedVersionTag { get => _skippedVersionTag; private set => SetField(ref _skippedVersionTag, value); }
+
+    private bool _isPreviousReleaseChecking;
+    public bool IsPreviousReleaseChecking
+    {
+        get => _isPreviousReleaseChecking;
+        private set
+        {
+            if (SetField(ref _isPreviousReleaseChecking, value))
+            {
+                OnPropertyChanged(nameof(CanInstallPreviousUpdate));
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    private string _previousVersionStatus = "Предыдущая версия ещё не проверялась.";
+    public string PreviousVersionStatus { get => _previousVersionStatus; private set => SetField(ref _previousVersionStatus, value); }
+
+    private string _previousVersionTag = string.Empty;
+    public string PreviousVersionTag { get => _previousVersionTag; private set => SetField(ref _previousVersionTag, value); }
+
+    private string _previousVersionNotes = string.Empty;
+    public string PreviousVersionNotes { get => _previousVersionNotes; private set => SetField(ref _previousVersionNotes, value); }
+
+    public bool CanInstallPreviousUpdate => _previousUpdate?.CanInstall == true && !IsUpdateInstalling && !IsPreviousReleaseChecking;
 
     public ICommand OpenUpdateUrlCommand { get; }
     public ICommand DismissUpdateCommand { get; }
     public ICommand CheckForUpdatesCommand { get; }
     public ICommand InstallUpdateCommand { get; }
+    public ICommand SkipUpdateVersionCommand { get; }
+    public ICommand ClearSkippedVersionCommand { get; }
+    public ICommand CheckPreviousReleaseCommand { get; }
+    public ICommand InstallPreviousVersionCommand { get; }
 
     // === СОСТОЯНИЕ ЗАГРУЗКИ (SPLASH SCREEN) ===
     private bool _isAppLoading = true;
@@ -202,9 +258,10 @@ public class MainViewModel : ObservableObject
     public bool IsGpuDriverVisible => GpuModuleTabIndex == 3;
     public bool IsBenchmarkVisible => SelectedCategory == "Бенчмарк";
     public bool IsSettingsVisible => SelectedCategory == "Настройки";
+    public bool IsProfilesVisible => SelectedCategory == "Профили";
     public bool IsCompatibilityRepairVisible => SelectedCategory == "Починка";
     public bool IsExperimentalVisible => SelectedCategory == "Экспериментальное";
-    public bool IsTweaksVisible => !IsDashboardVisible && !IsDiskVisible && !IsDriversVisible && !IsAppsVisible && !IsSettingsVisible && !IsDeveloperVisible && !IsStartupVisible && !IsNetworkVisible && !IsGpuAuditVisible && !IsBenchmarkVisible && !IsCompatibilityRepairVisible && !IsExperimentalVisible;
+    public bool IsTweaksVisible => !IsDashboardVisible && !IsDiskVisible && !IsDriversVisible && !IsAppsVisible && !IsSettingsVisible && !IsProfilesVisible && !IsDeveloperVisible && !IsStartupVisible && !IsNetworkVisible && !IsGpuAuditVisible && !IsBenchmarkVisible && !IsCompatibilityRepairVisible && !IsExperimentalVisible;
     public bool IsSearchVisible => IsTweaksVisible;
 
     public string CategorySubtitle => SelectedCategory switch
@@ -222,6 +279,7 @@ public class MainViewModel : ObservableObject
         "Починка" => "Возврат системных параметров, которые могли повлиять на запуск игр и приложений",
         "Экспериментальное" => "Ручные аппаратные параметры с резервной копией и точечным откатом",
         "Настройки" => "Выбор цветовой палитры интерфейса, управление снимками реестра и кэшем",
+        "Профили" => "Пресеты, пользовательские профили, экспорт/импорт и защита настроек от сброса после обновлений",
         _ => "Управление и глубокая оптимизация параметров операционной системы"
     };
 
@@ -701,6 +759,9 @@ public class MainViewModel : ObservableObject
     public bool IsHistoryOpen { get => _isHistoryOpen; set => SetField(ref _isHistoryOpen, value); }
 
     // === ДРАЙВЕРЫ & КОНСОЛЬ ===
+    public event Action? DriverStateChanged;
+    private void NotifyDriverStateChanged() => DriverStateChanged?.Invoke();
+
     public ObservableCollection<LogEntry> ConsoleLogs { get; } = new();
     private bool _isConsoleRunning;
     public bool IsConsoleRunning { get => _isConsoleRunning; set => SetField(ref _isConsoleRunning, value); }
@@ -708,7 +769,36 @@ public class MainViewModel : ObservableObject
     private double _driverProgress;
     public double DriverProgress { get => _driverProgress; set => SetField(ref _driverProgress, value); }
 
-    private readonly List<DriverUpdateItem> _foundDriverUpdates = new();
+    public ObservableCollection<DriverUpdateSelectModel> FoundDriverUpdates { get; } = new();
+
+    public int SelectedDriverUpdateCount => FoundDriverUpdates.Count(item => item.IsSelected);
+    public bool HasSelectedDriverUpdates => SelectedDriverUpdateCount > 0;
+
+    private bool _isDriverInstalling;
+    public bool IsDriverInstalling
+    {
+        get => _isDriverInstalling;
+        set
+        {
+            if (SetField(ref _isDriverInstalling, value))
+            {
+                OnPropertyChanged(nameof(CanCancelDriverInstall));
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+    }
+
+    private string _driverInstallMessage = string.Empty;
+    public string DriverInstallMessage { get => _driverInstallMessage; set => SetField(ref _driverInstallMessage, value); }
+
+    private string _driverInstallPhaseName = "idle";
+    public string DriverInstallPhaseName { get => _driverInstallPhaseName; set => SetField(ref _driverInstallPhaseName, value); }
+
+    private bool _driverRebootRequired;
+    public bool DriverRebootRequired { get => _driverRebootRequired; set => SetField(ref _driverRebootRequired, value); }
+
+    private CancellationTokenSource? _driverInstallCts;
+    public bool CanCancelDriverInstall => IsDriverInstalling && _driverInstallCts is { IsCancellationRequested: false };
 
     private bool _hasDriverUpdates;
     public bool HasDriverUpdates
@@ -725,6 +815,7 @@ public class MainViewModel : ObservableObject
     }
 
     public ICommand InstallDriverUpdatesCommand { get; }
+    public ICommand CancelDriverInstallCommand { get; }
 
     // === СТАТУС & ПОИСК ===
     private bool _isGlobalBusy;
@@ -738,6 +829,25 @@ public class MainViewModel : ObservableObject
 
     private bool _isProgressIndeterminate;
     public bool IsProgressIndeterminate { get => _isProgressIndeterminate; set => SetField(ref _isProgressIndeterminate, value); }
+
+    // === ЛОАДБАР ПРИМЕНЕНИЯ ТВИКОВ ===
+    private bool _isTweakApplying;
+    public bool IsTweakApplying { get => _isTweakApplying; set => SetField(ref _isTweakApplying, value); }
+
+    private string _tweakApplyStatus = string.Empty;
+    public string TweakApplyStatus { get => _tweakApplyStatus; set => SetField(ref _tweakApplyStatus, value); }
+
+    private string _tweakApplyTone = "running";
+    public string TweakApplyTone { get => _tweakApplyTone; set => SetField(ref _tweakApplyTone, value); }
+
+    private double _tweakApplyProgress;
+    public double TweakApplyProgress { get => _tweakApplyProgress; set => SetField(ref _tweakApplyProgress, value); }
+
+    private int _tweakApplyDone;
+    public int TweakApplyDone { get => _tweakApplyDone; set => SetField(ref _tweakApplyDone, value); }
+
+    private int _tweakApplyTotal;
+    public int TweakApplyTotal { get => _tweakApplyTotal; set => SetField(ref _tweakApplyTotal, value); }
 
     private string _searchText = string.Empty;
     public string SearchText
@@ -770,6 +880,7 @@ public class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsGpuAuditVisible));
                 OnPropertyChanged(nameof(IsBenchmarkVisible));
                 OnPropertyChanged(nameof(IsSettingsVisible));
+                OnPropertyChanged(nameof(IsProfilesVisible));
                 OnPropertyChanged(nameof(IsCompatibilityRepairVisible));
                 OnPropertyChanged(nameof(IsExperimentalVisible));
                 OnPropertyChanged(nameof(IsTweaksVisible));
@@ -816,10 +927,16 @@ public class MainViewModel : ObservableObject
                 {
                     UpdateCacheSizeDisplay();
                 }
+                else if (value == "Профили")
+                {
+                    EnsureDriftStateLoaded();
+                    _ = CheckDriftAsync(manual: false);
+                }
             }
         }
     }
 
+    public bool IsWindowsHomeEdition => WindowsEditionService.IsHomeEdition;
     public int PendingCount => _allTweaks.Count(t => t.HasPendingChange);
     public bool HasPendingChanges => PendingCount > 0;
 
@@ -904,6 +1021,11 @@ public class MainViewModel : ObservableObject
         DismissUpdateCommand = new RelayCommand(() => HasUpdateAvailable = false);
         CheckForUpdatesCommand = new RelayCommand(async () => await ExecuteCheckForUpdatesAsync(showResult: true), () => !IsUpdateChecking && !IsUpdateInstalling);
         InstallUpdateCommand = new RelayCommand(async () => await ExecuteInstallUpdateAsync(), () => CanInstallUpdate);
+        SkipUpdateVersionCommand = new RelayCommand(SkipCurrentUpdateVersion, () => HasUpdateAvailable && !string.IsNullOrWhiteSpace(LatestVersionTag) && !IsUpdateInstalling);
+        ClearSkippedVersionCommand = new RelayCommand(ClearSkippedVersion, () => !string.IsNullOrEmpty(SkippedVersionTag));
+        CheckPreviousReleaseCommand = new RelayCommand(async () => await ExecuteCheckPreviousReleaseAsync(), () => !IsUpdateChecking && !IsUpdateInstalling && !IsPreviousReleaseChecking);
+        InstallPreviousVersionCommand = new RelayCommand(async () => await ExecuteInstallPreviousVersionAsync(), () => CanInstallPreviousUpdate);
+        SkippedVersionTag = UpdateCheckerService.GetSkippedVersion();
 
         ToggleHealthDetailsCommand = new RelayCommand(() => IsHealthDetailsOpen = !IsHealthDetailsOpen);
         RefreshGpuAuditCommand = new RelayCommand(async () => await RefreshGpuAuditAsync(), () => !IsGlobalBusy);
@@ -1373,9 +1495,15 @@ public class MainViewModel : ObservableObject
                 StatusMessage = "Выполнение отката операции...";
                 try
                 {
+                    var rollbackRecord = TransactionManager.GetHistory().FirstOrDefault(record => record.Id == txId);
                     var (ok, msg) = await TransactionManager.RollbackTransactionAsync(txId);
                     RefreshAuditHistory();
                     foreach (var t in _allTweaks) t.RefreshState();
+                    if (rollbackRecord != null)
+                    {
+                        var rolledBackTweak = _allTweaks.FirstOrDefault(t => string.Equals(t.Id, rollbackRecord.TweakId, StringComparison.OrdinalIgnoreCase));
+                        if (rolledBackTweak != null) MarkDriftExpectation(rolledBackTweak, rolledBackTweak.CurrentState);
+                    }
                     await RecalculateHealthScoreAsync();
                     MessageBox.Show(msg, ok ? "Успех" : "Внимание", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
                 }
@@ -1391,11 +1519,11 @@ public class MainViewModel : ObservableObject
         {
             if (IsGlobalBusy) return;
 
-            var targetTweaks = DashboardTweaks.Where(t => !t.CurrentState || t.HasPendingChange).ToList();
+            var targetTweaks = DashboardTweaks.Where(t => t.IsAvailable && (!t.CurrentState || t.HasPendingChange)).ToList();
 
             if (targetTweaks.Count == 0)
             {
-                targetTweaks = _allTweaks.Where(t => !t.CurrentState && t.Risk == RiskLevel.Safe && t.Category != "Интерфейс").Take(5).ToList();
+                targetTweaks = _allTweaks.Where(t => t.IsAvailable && !t.CurrentState && t.Risk == RiskLevel.Safe && t.Category != "Интерфейс").Take(5).ToList();
             }
 
             if (targetTweaks.Count == 0)
@@ -1407,6 +1535,12 @@ public class MainViewModel : ObservableObject
             IsGlobalBusy = true;
             ProgressValue = 0;
             IsProgressIndeterminate = false;
+            IsTweakApplying = true;
+            TweakApplyTone = "running";
+            TweakApplyProgress = 0;
+            TweakApplyDone = 0;
+            TweakApplyTotal = targetTweaks.Count;
+            TweakApplyStatus = $"Подготовка рекомендаций: {targetTweaks.Count}…";
             StatusMessage = "Применение рекомендуемых твиков...";
 
             try
@@ -1418,16 +1552,20 @@ public class MainViewModel : ObservableObject
                 {
                     tw.TargetState = true;
                     StatusMessage = $"Применение: {tw.Name}...";
+                    TweakApplyStatus = $"Применение: {tw.Name}";
 
                     var record = await tw.CommitChangeWithTransactionAsync();
                     if (record != null)
                     {
                         await TransactionManager.CommitTransactionAsync(record);
                     }
+                    MarkDriftExpectation(tw, true);
 
                     current++;
+                    TweakApplyDone = current;
                     ProgressValue = (double)current / total * 100;
-                    await Task.Delay(40);
+                    TweakApplyProgress = (double)current / total * 100;
+                    await Task.Delay(70);
                 }
 
                 foreach (var t in _allTweaks) t.RefreshState();
@@ -1436,17 +1574,26 @@ public class MainViewModel : ObservableObject
                 await RecalculateHealthScoreAsync();
 
                 StatusMessage = "Рекомендуемые твики успешно активированы!";
-                await Task.Delay(300);
-
-                MessageBox.Show($"Успешно применены и оптимизированы {total} параметров системы!", "Оптимизация завершена", MessageBoxButton.OK, MessageBoxImage.Information);
+                TweakApplyTone = "done";
+                TweakApplyProgress = 100;
+                TweakApplyStatus = $"Рекомендации применены: активировано параметров — {total}.";
+                await Task.Delay(2200);
             }
             catch (Exception ex)
             {
+                TweakApplyTone = "error";
+                TweakApplyStatus = $"Ошибка применения твиков: {ex.Message}";
                 MessageBox.Show($"Ошибка применения твиков: {ex.Message}", "Ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {
                 IsGlobalBusy = false;
+                IsTweakApplying = false;
+                TweakApplyStatus = string.Empty;
+                TweakApplyTone = "running";
+                TweakApplyProgress = 0;
+                TweakApplyDone = 0;
+                TweakApplyTotal = 0;
                 StatusMessage = string.Empty;
                 OnPropertyChanged(nameof(PendingCount));
                 OnPropertyChanged(nameof(HasPendingChanges));
@@ -1634,7 +1781,8 @@ public class MainViewModel : ObservableObject
         RestartExplorerCommand = new RelayCommand(async () => await SystemUtility.RestartExplorerAsync(), () => !IsGlobalBusy);
 
         SearchDriverUpdatesCommand = new RelayCommand(async () => await ExecuteSearchDriverUpdatesAsync(), () => !IsConsoleRunning);
-        InstallDriverUpdatesCommand = new RelayCommand(async () => await ExecuteInstallDriverUpdatesAsync(), () => HasDriverUpdates && !IsConsoleRunning);
+        InstallDriverUpdatesCommand = new RelayCommand(async () => await ExecuteInstallDriverUpdatesAsync(), () => HasSelectedDriverUpdates && !IsConsoleRunning);
+        CancelDriverInstallCommand = new RelayCommand(CancelDriverInstall, () => CanCancelDriverInstall);
         BackupDriversCommand = new RelayCommand(async () => await ExecuteBackupDriversAsync(), () => !IsConsoleRunning);
         RestoreDriversCommand = new RelayCommand(async () => await ExecuteRestoreDriversAsync(), () => !IsConsoleRunning);
         InstallVCRuntimesCommand = new RelayCommand(async () => await ExecuteInstallVCRuntimesAsync(), () => !IsConsoleRunning);
@@ -1784,6 +1932,7 @@ public class MainViewModel : ObservableObject
         });
 
         RegisterTweaks();
+        LoadCustomProfiles();
         RefreshAuditHistory();
         RebuildBreadcrumbs(CurrentDiskPath);
         StartRealTimeTelemetry();
@@ -1830,6 +1979,7 @@ public class MainViewModel : ObservableObject
             {
                 await TransactionManager.CommitTransactionAsync(record);
             }
+            MarkDriftExpectation(tw, true);
 
             tw.RefreshState();
             RefreshAuditHistory();
@@ -2907,6 +3057,7 @@ public class MainViewModel : ObservableObject
             Application.Current?.Dispatcher?.BeginInvoke(DispatcherPriority.Background, () =>
             {
                 ConsoleLogs.Add(new LogEntry(DateTime.Now, message, level));
+                if (SelectedCategory == "Драйверы") NotifyDriverStateChanged();
             });
         }
         catch { }
@@ -2918,9 +3069,15 @@ public class MainViewModel : ObservableObject
         {
             IsConsoleRunning = true;
             HasDriverUpdates = false;
-            _foundDriverUpdates.Clear();
+            FoundDriverUpdates.Clear();
+            DriverRebootRequired = false;
+            DriverInstallPhaseName = "idle";
+            DriverInstallMessage = string.Empty;
             FoundDriversStatusText = "Проверка драйверов через Windows Update…";
             DriverProgress = 20;
+            OnPropertyChanged(nameof(SelectedDriverUpdateCount));
+            OnPropertyChanged(nameof(HasSelectedDriverUpdates));
+            NotifyDriverStateChanged();
 
             AddLog("--- ПОИСК ОБНОВЛЕНИЙ ДРАЙВЕРОВ (WINDOWS UPDATE) ---", LogLevel.Command);
             var results = await DriverService.SearchDriverUpdatesAsync(AddLog);
@@ -2928,9 +3085,24 @@ public class MainViewModel : ObservableObject
 
             if (results.Count > 0)
             {
-                _foundDriverUpdates.AddRange(results);
+                foreach (var item in results)
+                {
+                    FoundDriverUpdates.Add(new DriverUpdateSelectModel
+                    {
+                        Id = item.Id,
+                        Title = item.Title,
+                        Description = item.Description,
+                        SizeBytes = item.Size,
+                        SizeText = DriverService.FormatSize(item.Size),
+                        RawUpdate = item.RawUpdate,
+                        IsSelected = true,
+                        StatusText = "Отмечен для установки",
+                        StatusKind = "idle",
+                    });
+                }
                 HasDriverUpdates = true;
-                FoundDriversStatusText = $"Обнаружено доступных обновлений драйверов: {results.Count}";
+                var totalSize = results.Sum(item => item.Size);
+                FoundDriversStatusText = $"Обнаружено доступных обновлений драйверов: {results.Count} (общий размер {DriverService.FormatSize(totalSize)})";
             }
             else
             {
@@ -2947,46 +3119,375 @@ public class MainViewModel : ObservableObject
         finally
         {
             IsConsoleRunning = false;
+            OnPropertyChanged(nameof(SelectedDriverUpdateCount));
+            OnPropertyChanged(nameof(HasSelectedDriverUpdates));
+            NotifyDriverStateChanged();
+            CommandManager.InvalidateRequerySuggested();
         }
     }
 
+    public void SetDriverUpdateSelection(string id, bool value)
+    {
+        if (IsDriverInstalling) return;
+        var item = FoundDriverUpdates.FirstOrDefault(entry => string.Equals(entry.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (item == null) return;
+        item.IsSelected = value;
+        item.StatusText = value ? "Отмечен для установки" : "Пропущен";
+        item.StatusKind = value ? "idle" : "skipped";
+        item.Progress = 0;
+        OnPropertyChanged(nameof(SelectedDriverUpdateCount));
+        OnPropertyChanged(nameof(HasSelectedDriverUpdates));
+        NotifyDriverStateChanged();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    public void SetAllDriverUpdatesSelected(bool value)
+    {
+        if (IsDriverInstalling) return;
+        foreach (var item in FoundDriverUpdates)
+        {
+            item.IsSelected = value;
+            item.StatusText = value ? "Отмечен для установки" : "Пропущен";
+            item.StatusKind = value ? "idle" : "skipped";
+            item.Progress = 0;
+        }
+        OnPropertyChanged(nameof(SelectedDriverUpdateCount));
+        OnPropertyChanged(nameof(HasSelectedDriverUpdates));
+        NotifyDriverStateChanged();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    public void CancelDriverInstall()
+    {
+        if (!IsDriverInstalling || _driverInstallCts == null || _driverInstallCts.IsCancellationRequested) return;
+        try { _driverInstallCts.Cancel(); } catch { }
+        DriverInstallMessage = "Отмена установки драйверов…";
+        AddLog("Запрошена отмена установки драйверов.", LogLevel.Warning);
+        OnPropertyChanged(nameof(CanCancelDriverInstall));
+        NotifyDriverStateChanged();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void ApplyDriverProgress(DriverProgressUpdate update, IReadOnlyList<DriverUpdateSelectModel> selected)
+    {
+        switch (update.Phase)
+        {
+            case DriverInstallPhase.Preparing:
+                DriverInstallPhaseName = "preparing";
+                DriverInstallMessage = string.IsNullOrWhiteSpace(update.Message) ? "Подготовка…" : update.Message;
+                DriverProgress = Math.Max(DriverProgress, 2);
+                break;
+            case DriverInstallPhase.Downloading:
+                DriverInstallPhaseName = "downloading";
+                DriverProgress = Math.Max(DriverProgress, 5 + update.PercentComplete * 0.45);
+                DriverInstallMessage = $"Загрузка драйверов… {update.PercentComplete}%";
+                for (int i = 0; i < selected.Count; i++)
+                {
+                    var item = selected[i];
+                    if (i < update.UpdateIndex) { item.StatusKind = "downloaded"; item.StatusText = "Загружен"; item.Progress = 100; }
+                    else if (i == update.UpdateIndex) { item.StatusKind = "downloading"; item.StatusText = $"Загрузка… {update.CurrentUpdatePercent}%"; item.Progress = update.CurrentUpdatePercent; }
+                    else { item.StatusKind = "queued"; item.StatusText = "Ожидает загрузки"; item.Progress = 0; }
+                }
+                break;
+            case DriverInstallPhase.Installing:
+                DriverInstallPhaseName = "installing";
+                DriverProgress = Math.Max(DriverProgress, 50 + update.PercentComplete * 0.5);
+                DriverInstallMessage = $"Установка драйверов… {update.PercentComplete}%";
+                for (int i = 0; i < selected.Count; i++)
+                {
+                    var item = selected[i];
+                    if (i < update.UpdateIndex) { item.StatusKind = "done"; item.StatusText = "Установлен"; item.Progress = 100; }
+                    else if (i == update.UpdateIndex) { item.StatusKind = "installing"; item.StatusText = $"Установка… {update.CurrentUpdatePercent}%"; item.Progress = update.CurrentUpdatePercent; }
+                    else { item.StatusKind = "queued"; item.StatusText = "Ожидает установки"; item.Progress = 0; }
+                }
+                break;
+            case DriverInstallPhase.Completed:
+                DriverInstallPhaseName = "done";
+                DriverProgress = 100;
+                DriverInstallMessage = "Установка завершена.";
+                break;
+            case DriverInstallPhase.Failed:
+                DriverInstallPhaseName = "failed";
+                DriverInstallMessage = string.IsNullOrWhiteSpace(update.Message) ? "Ошибка установки." : update.Message;
+                break;
+            case DriverInstallPhase.Cancelled:
+                DriverInstallPhaseName = "cancelled";
+                DriverInstallMessage = "Операция отменена.";
+                break;
+        }
+        NotifyDriverStateChanged();
+    }
+
+    private static readonly string[] WindowsUpdateAffectingTweakIds =
+    {
+        "service_wuauserv",
+        "service_waasmedic",
+        "disable_delivery_optimization_service",
+        "disable_driver_updates",
+        "disable_auto_update_download",
+        "wu_defer_quality_updates",
+        "wu_pause_updates",
+        "wu_allow_optional_content",
+    };
+
+    private List<TweakViewModel> GetActiveWindowsUpdateAffectingTweaks() =>
+        _allTweaks.Where(t => t.CurrentState && WindowsUpdateAffectingTweakIds.Contains(t.Id, StringComparer.OrdinalIgnoreCase)).ToList();
+
+    private static string GetDriverBackupRoot() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HeroTweaker", "DriverBackups");
+
     private async Task ExecuteInstallDriverUpdatesAsync()
     {
-        if (_foundDriverUpdates.Count == 0) return;
+        var selected = FoundDriverUpdates.Where(item => item.IsSelected).ToList();
+        if (selected.Count == 0 || IsConsoleRunning) return;
 
+        long totalSize = selected.Sum(item => item.SizeBytes);
         var confirm = MessageBox.Show(
-            $"Запустить установку {_foundDriverUpdates.Count} найденных драйверов через Windows Update?\n\nВо время обновления драйвера дисплея экран может кратковременно мигнуть.",
+            $"Установить отмеченные драйверы ({selected.Count} шт., общий размер {DriverService.FormatSize(totalSize)}) через Windows Update?\n\n" +
+            "Перед установкой HeroTweaker автоматически создаст точку восстановления и экспортирует резервную копию драйверов. При неудаче будет выполнена попытка отката из резервной копии.\n\n" +
+            "Во время обновления драйвера дисплея экран может кратковременно мигнуть.",
             "Обновление драйверов",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
 
         if (confirm != MessageBoxResult.Yes) return;
 
+        var power = DriverService.GetPowerState();
+        if (power.HasBattery && !power.OnAcPower)
+        {
+            var batteryText = power.BatteryPercent is >= 0 and <= 100 ? $" Заряд батареи: {power.BatteryPercent}%." : string.Empty;
+            var powerAnswer = MessageBox.Show(
+                $"Ноутбук работает от батареи.{batteryText}\n\nУстановка драйверов может прерваться при разряде или переключении питания. Подключите зарядное устройство и продолжить установку?",
+                "Питание от батареи",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+            if (powerAnswer != MessageBoxResult.Yes)
+            {
+                AddLog("Установка драйверов отменена: ноутбук работает от батареи.", LogLevel.Warning);
+                FoundDriversStatusText = "Установка отменена: подключите компьютер к сети питания и повторите попытку.";
+                NotifyDriverStateChanged();
+                return;
+            }
+        }
+
+        var interferingTweaks = GetActiveWindowsUpdateAffectingTweaks();
+        if (interferingTweaks.Count > 0)
+        {
+            var tweakNames = string.Join("\n", interferingTweaks.Select(t => $"• {t.Name}"));
+            var answer = MessageBox.Show(
+                $"Обновление драйверов выполняется через Windows Update, но сейчас включены твики, которые могут ему помешать:\n\n{tweakNames}\n\n" +
+                "Временно отключить эти твики на время обновления? После завершения установки они будут автоматически возвращены во включённое состояние.\n\n" +
+                "Если выбрать «Нет», обновление драйверов не запустится.",
+                "Твики мешают Windows Update",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes)
+            {
+                AddLog("Установка драйверов отменена: включены твики, влияющие на Windows Update, а временное отключение не подтверждено.", LogLevel.Warning);
+                FoundDriversStatusText = "Установка отменена: включённые твики могут мешать Windows Update.";
+                NotifyDriverStateChanged();
+                return;
+            }
+        }
+
+        var temporarilyDisabled = new List<TweakViewModel>();
+        string backupDir = string.Empty;
+        bool backupOk = false;
+        bool restorePointCreated = false;
+        CancellationTokenSource? cts = null;
         try
         {
             IsConsoleRunning = true;
-            DriverProgress = 15;
+            IsDriverInstalling = true;
+            DriverRebootRequired = false;
+            DriverProgress = 0;
+            DriverInstallPhaseName = "preparing";
+            DriverInstallMessage = "Подготовка установки драйверов…";
+            cts = new CancellationTokenSource();
+            _driverInstallCts = cts;
+            OnPropertyChanged(nameof(CanCancelDriverInstall));
+            CommandManager.InvalidateRequerySuggested();
+
+            foreach (var item in FoundDriverUpdates)
+            {
+                item.Progress = 0;
+                if (item.IsSelected) { item.StatusText = "Ожидает подготовки"; item.StatusKind = "queued"; }
+            }
+            NotifyDriverStateChanged();
+
+            foreach (var tweak in interferingTweaks)
+            {
+                tweak.TargetState = false;
+                var record = await tweak.CommitChangeWithTransactionAsync();
+                if (record != null) await TransactionManager.CommitTransactionAsync(record);
+                MarkDriftExpectation(tweak, false);
+                temporarilyDisabled.Add(tweak);
+                AddLog($"Твик временно отключён на время обновления драйверов: {tweak.Name}", LogLevel.Warning);
+            }
+
+            AddLog("--- ПОДГОТОВКА К УСТАНОВКЕ ОБНОВЛЕНИЙ ДРАЙВЕРОВ ---", LogLevel.Command);
+
+            AddLog("[RESTORE] Создание автоматической точки восстановления…", LogLevel.Info);
+            var (restoreOk, restoreMessage) = await SystemUtility.CreateRestorePointAsync(message => AddLog($"[RESTORE] {message}", LogLevel.Info));
+            restorePointCreated = restoreOk;
+            AddLog(restoreOk ? $"[RESTORE] Точка восстановления создана: {restoreMessage}" : $"[RESTORE] Не удалось создать точку восстановления: {restoreMessage}", restoreOk ? LogLevel.Success : LogLevel.Warning);
+            NotifyDriverStateChanged();
+
+            backupDir = Path.Combine(GetDriverBackupRoot(), $"preinstall-{DateTime.Now:yyyyMMdd-HHmmss}");
+            DriverInstallMessage = "Экспорт резервной копии драйверов…";
+            DriverProgress = Math.Max(DriverProgress, 2);
+            NotifyDriverStateChanged();
+            backupOk = await DriverService.ExportDriversAsync(backupDir, AddLog);
+            AddLog(backupOk ? $"[BACKUP] Резервная копия драйверов сохранена: {backupDir}" : "[BACKUP] Не удалось экспортировать резервную копию драйверов; откат из неё будет недоступен.", backupOk ? LogLevel.Success : LogLevel.Warning);
+            NotifyDriverStateChanged();
+
             AddLog("--- НАЧАЛО УСТАНОВКИ ОБНОВЛЕНИЙ ДРАЙВЕРОВ ---", LogLevel.Command);
 
-            bool success = await DriverService.InstallDriverUpdatesAsync(
-                _foundDriverUpdates,
-                AddLog,
-                p => DriverProgress = p);
+            var updates = selected.Select(item => new DriverUpdateItem(item.Id, item.Title, item.Description, item.SizeBytes, item.RawUpdate)).ToList();
+            var progress = new Progress<DriverProgressUpdate>(update => ApplyDriverProgress(update, selected));
+            DriverInstallOutcome outcome = await DriverService.InstallDriverUpdatesAsync(updates, AddLog, progress, cts.Token);
 
-            if (success)
+            if (outcome.Cancelled)
             {
-                HasDriverUpdates = false;
-                _foundDriverUpdates.Clear();
-                MessageBox.Show("Все драйверы успешно обновлены!", "Успех", MessageBoxButton.OK, MessageBoxImage.Information);
+                DriverInstallPhaseName = "cancelled";
+                DriverInstallMessage = "Установка драйверов отменена.";
+                foreach (var item in selected)
+                {
+                    if (item.StatusKind is not ("done" or "failed"))
+                    {
+                        item.StatusText = "Отменено";
+                        item.StatusKind = "cancelled";
+                    }
+                }
+                FoundDriversStatusText = "Установка драйверов отменена пользователем.";
+                AddLog("[CANCEL] Установка драйверов отменена пользователем.", LogLevel.Warning);
+                MessageBox.Show("Установка драйверов отменена.", "Обновление драйверов", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else if (outcome.Success)
+            {
+                DriverInstallPhaseName = "done";
+                DriverProgress = 100;
+                DriverInstallMessage = outcome.RebootRequired
+                    ? "Драйверы установлены. Требуется перезагрузка Windows."
+                    : "Драйверы установлены.";
+                for (int i = 0; i < selected.Count; i++)
+                {
+                    selected[i].Progress = 100;
+                    selected[i].StatusText = "Установлен";
+                    selected[i].StatusKind = "done";
+                }
+                DriverRebootRequired = outcome.RebootRequired;
+
+                for (int i = FoundDriverUpdates.Count - 1; i >= 0; i--)
+                    if (FoundDriverUpdates[i].IsSelected) FoundDriverUpdates.RemoveAt(i);
+
+                OnPropertyChanged(nameof(SelectedDriverUpdateCount));
+                OnPropertyChanged(nameof(HasSelectedDriverUpdates));
+                HasDriverUpdates = FoundDriverUpdates.Count > 0;
+                FoundDriversStatusText = outcome.RebootRequired
+                    ? $"Драйверы установлены ({outcome.InstalledCount}). Требуется перезагрузка Windows."
+                    : $"Выбранные драйверы успешно обновлены ({outcome.InstalledCount}).";
+                AddLog($"[SUCCESS] {outcome.Message}", LogLevel.Success);
+
+                var successText = outcome.RebootRequired
+                    ? $"Установлено драйверов: {outcome.InstalledCount}.\n\nДля полного завершения установки требуется перезагрузить Windows."
+                    : $"Все выбранные драйверы успешно установлены: {outcome.InstalledCount}.";
+                MessageBox.Show(successText, "Успех", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                DriverInstallPhaseName = "failed";
+                DriverInstallMessage = "Установка завершилась с ошибками.";
+                for (int i = 0; i < selected.Count; i++)
+                {
+                    int code = i < outcome.UpdateResultCodes.Count ? outcome.UpdateResultCodes[i] : -1;
+                    bool ok = code is 2 or 3;
+                    selected[i].StatusKind = ok ? "done" : "failed";
+                    selected[i].StatusText = ok ? "Установлен" : $"Ошибка (код {code})";
+                    selected[i].Progress = ok ? 100 : selected[i].Progress;
+                }
+                DriverRebootRequired = outcome.RebootRequired;
+                FoundDriversStatusText = $"Не удалось установить часть драйверов: {outcome.Message}";
+                AddLog($"[ERROR] {outcome.Message} Запускаю откат из резервной копии.", LogLevel.Error);
+
+                bool rollbackOk;
+                if (backupOk)
+                {
+                    DriverInstallMessage = "Откат драйверов из резервной копии…";
+                    NotifyDriverStateChanged();
+                    AddLog($"[ROLLBACK] Восстановление драйверов из резервной копии '{backupDir}'…", LogLevel.Warning);
+                    rollbackOk = await DriverService.RestoreDriverBackupAsync(backupDir, AddLog);
+                    AddLog(rollbackOk ? "[ROLLBACK] Откат из резервной копии выполнен." : "[ROLLBACK] Автоматический откат не завершён; используйте созданную точку восстановления Windows.", rollbackOk ? LogLevel.Success : LogLevel.Error);
+                }
+                else
+                {
+                    AddLog("[ROLLBACK] Резервная копия драйверов не создана; автоматический откат невозможен.", LogLevel.Warning);
+                    rollbackOk = false;
+                }
+
+                FoundDriversStatusText = rollbackOk
+                    ? $"Установка не удалась; выполнено восстановление из резервной копии. {outcome.Message}"
+                    : $"Установка не удалась; откат не завершён. {outcome.Message}";
+                DriverInstallMessage = rollbackOk ? "Установка не удалась, выполнен откат." : "Установка не удалась; проверьте журнал.";
+
+                var rollbackNote = backupOk
+                    ? (rollbackOk ? "Выполнено восстановление драйверов из резервной копии." : "Автоматический откат не завершён — используйте точку восстановления Windows.")
+                    : "Резервная копия драйверов не создана. При необходимости используйте точку восстановления Windows.";
+                var restoreNote = restorePointCreated ? "\n\nТочка восстановления Windows создана." : "\n\nТочку восстановления Windows создать не удалось.";
+                MessageBox.Show($"Установка драйверов завершилась с ошибкой.\n\n{outcome.Message}\n\n{rollbackNote}{restoreNote}\n\nПодробности — в журнале.", "Обновление драйверов", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
         catch (Exception ex)
         {
             AddLog($"Ошибка установки: {ex.Message}", LogLevel.Error);
+            DriverInstallPhaseName = "failed";
+            DriverInstallMessage = $"Ошибка установки драйверов: {ex.Message}";
+            FoundDriversStatusText = $"Ошибка установки драйверов: {ex.Message}";
+            if (backupOk)
+            {
+                AddLog($"[ROLLBACK] После ошибки запускаю откат из резервной копии '{backupDir}'…", LogLevel.Warning);
+                var rollbackOk = await DriverService.RestoreDriverBackupAsync(backupDir, AddLog);
+                AddLog(rollbackOk ? "[ROLLBACK] Откат из резервной копии выполнен." : "[ROLLBACK] Автоматический откат не завершён; используйте точку восстановления Windows.", rollbackOk ? LogLevel.Success : LogLevel.Error);
+            }
+            MessageBox.Show($"Ошибка установки драйверов: {ex.Message}\n\nПодробности — в журнале.", "Ошибка установки", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
             IsConsoleRunning = false;
+            IsDriverInstalling = false;
+            _driverInstallCts = null;
+            try { cts?.Dispose(); } catch { }
+            OnPropertyChanged(nameof(CanCancelDriverInstall));
+            NotifyDriverStateChanged();
+            CommandManager.InvalidateRequerySuggested();
+            if (temporarilyDisabled.Count > 0)
+            {
+                var restored = 0;
+                foreach (var tweak in temporarilyDisabled)
+                {
+                    try
+                    {
+                        tweak.TargetState = true;
+                        var record = await tweak.CommitChangeWithTransactionAsync();
+                        if (record != null) await TransactionManager.CommitTransactionAsync(record);
+                        MarkDriftExpectation(tweak, true);
+                        restored++;
+                    }
+                    catch (Exception restoreEx)
+                    {
+                        AddLog($"Не удалось вернуть твик «{tweak.Name}» в исходное состояние: {restoreEx.Message}", LogLevel.Error);
+                    }
+                }
+
+                foreach (var t in _allTweaks) t.RefreshState();
+                RefreshAuditHistory();
+                await RecalculateHealthScoreAsync();
+                AddLog($"Твики, временно отключённые для Windows Update, возвращены в исходное состояние: {restored} из {temporarilyDisabled.Count}.", restored == temporarilyDisabled.Count ? LogLevel.Success : LogLevel.Warning);
+                OnPropertyChanged(nameof(PendingCount));
+                OnPropertyChanged(nameof(HasPendingChanges));
+            }
         }
     }
 
@@ -3084,6 +3585,7 @@ public class MainViewModel : ObservableObject
         finally
         {
             IsAppLoading = false;
+            StartDriftWatcher();
 
             _ = Task.Run(async () =>
             {
@@ -3157,28 +3659,98 @@ public class MainViewModel : ObservableObject
         HasUpdateAvailable = result.HasUpdate;
         LatestVersionTag = result.LatestTag;
         ReleaseUrl = result.ReleaseUrl;
+        ReleaseNotes = result.ReleaseNotes ?? string.Empty;
+        SkippedVersionTag = UpdateCheckerService.GetSkippedVersion();
         UpdateStatus = result.Status;
         OnPropertyChanged(nameof(CanInstallUpdate));
         CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void SkipCurrentUpdateVersion()
+    {
+        if (string.IsNullOrWhiteSpace(LatestVersionTag)) return;
+        UpdateCheckerService.SkipVersion(LatestVersionTag);
+        SkippedVersionTag = LatestVersionTag;
+        HasUpdateAvailable = false;
+        UpdateStatus = $"Версия {LatestVersionTag} пропущена. Проверка обновлений не будет предлагать её снова, пока не выйдет более новый релиз.";
+        OnPropertyChanged(nameof(CanInstallUpdate));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void ClearSkippedVersion()
+    {
+        UpdateCheckerService.ClearSkippedVersion();
+        SkippedVersionTag = string.Empty;
+        UpdateStatus = "Пропуск версии снят. Нажмите «Проверить обновления», чтобы снова увидеть доступный релиз.";
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private async Task ExecuteCheckPreviousReleaseAsync()
+    {
+        if (IsPreviousReleaseChecking || IsUpdateInstalling) return;
+        IsPreviousReleaseChecking = true;
+        PreviousVersionStatus = "Проверяю предыдущие стабильные релизы GitHub…";
+        try
+        {
+            var result = await UpdateCheckerService.GetPreviousReleaseAsync();
+            _previousUpdate = result.CanInstall ? result : null;
+            PreviousVersionTag = result.LatestTag;
+            PreviousVersionNotes = result.ReleaseNotes;
+            PreviousVersionStatus = result.Status;
+            OnPropertyChanged(nameof(CanInstallPreviousUpdate));
+        }
+        catch (Exception ex)
+        {
+            _previousUpdate = null;
+            PreviousVersionStatus = $"Не удалось проверить предыдущую версию: {ex.Message}";
+        }
+        finally
+        {
+            IsPreviousReleaseChecking = false;
+            OnPropertyChanged(nameof(CanInstallPreviousUpdate));
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private async Task ExecuteInstallPreviousVersionAsync()
+    {
+        var update = _previousUpdate;
+        if (update == null || !update.CanInstall || IsUpdateInstalling) return;
+        var confirm = MessageBox.Show(
+            $"Установить предыдущую версию {update.LatestTag} поверх текущей {UpdateCheckerService.CurrentVersion}?\n\n" +
+            "Приложение будет закрыто, файлы заменены, а старая версия сохранена для отката. Перед установкой проверяются SHA-256 пакета, хэш манифеста и хэши всех файлов.",
+            "Установка предыдущей версии",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+        await InstallUpdatePackageAsync(update, "Загрузка предыдущей версии");
     }
 
     private async Task ExecuteInstallUpdateAsync()
     {
         var update = _availableUpdate;
         if (update == null || !update.CanInstall || IsUpdateInstalling) return;
+        await InstallUpdatePackageAsync(update, "Загрузка");
+    }
+
+    private async Task InstallUpdatePackageAsync(UpdateCheckResult update, string progressPrefix)
+    {
+        if (IsUpdateInstalling) return;
         IsUpdateInstalling = true;
         UpdateProgress = 0;
-        UpdateStatus = $"Загрузка {update.LatestTag}...";
+        UpdateStatus = $"{progressPrefix} {update.LatestTag}...";
         try
         {
             var progress = new Progress<double>(value =>
             {
                 UpdateProgress = value;
                 UpdateStatus = value < 70
-                    ? $"Скачивание обновления {value:F0}%..."
-                    : value < 100 ? "Проверка архива и подготовка файлов..." : "Обновление подготовлено. Перезапускаю HeroTweaker...";
+                    ? $"{progressPrefix} {update.LatestTag}: {value:F0}%..."
+                    : value < 90 ? "Проверка манифеста и хэшей файлов..." : "Проверка архива и подготовка файлов...";
             });
             await SelfUpdateService.DownloadVerifyAndLaunchAsync(update, progress);
+            UpdateStatus = "Обновление подготовлено. Перезапускаю HeroTweaker...";
             Application.Current?.Shutdown();
         }
         catch (Exception ex)
@@ -3190,6 +3762,7 @@ public class MainViewModel : ObservableObject
         {
             IsUpdateInstalling = false;
             OnPropertyChanged(nameof(CanInstallUpdate));
+            OnPropertyChanged(nameof(CanInstallPreviousUpdate));
             CommandManager.InvalidateRequerySuggested();
         }
     }
@@ -3201,6 +3774,12 @@ public class MainViewModel : ObservableObject
 
         IsGlobalBusy = true;
         ProgressValue = 0;
+        IsTweakApplying = true;
+        TweakApplyTone = "running";
+        TweakApplyProgress = 0;
+        TweakApplyDone = 0;
+        TweakApplyTotal = pendingList.Count;
+        TweakApplyStatus = $"Подготовка изменений: {pendingList.Count}…";
         int total = pendingList.Count;
         int done = 0;
 
@@ -3212,15 +3791,19 @@ public class MainViewModel : ObservableObject
             foreach (var tweak in pendingList)
             {
                 StatusMessage = $"Применение: {tweak.Name}...";
+                TweakApplyStatus = $"Применение: {tweak.Name}";
                 var record = await tweak.CommitChangeWithTransactionAsync();
                 if (record != null)
                 {
                     await TransactionManager.CommitTransactionAsync(record);
                 }
+                MarkDriftExpectation(tweak, tweak.TargetState);
 
                 done++;
+                TweakApplyDone = done;
                 ProgressValue = (double)done / total * 100;
-                await Task.Delay(35);
+                TweakApplyProgress = (double)done / total * 100;
+                await Task.Delay(70);
             }
 
             foreach (var t in _allTweaks) t.RefreshState();
@@ -3228,13 +3811,26 @@ public class MainViewModel : ObservableObject
             await RecalculateHealthScoreAsync();
 
             StatusMessage = "Все транзакции зафиксированы в журнале аудита!";
-            NotifyUser($"Твики применены: включено {enabledCount}, отключено {disabledCount}.{(rebootRequired ? " Требуется перезагрузка." : string.Empty)}", rebootRequired ? "warning" : "success");
-            await Task.Delay(250);
+            TweakApplyTone = rebootRequired ? "warning" : "done";
+            TweakApplyProgress = 100;
+            TweakApplyStatus = $"Твики применены: включено {enabledCount}, отключено {disabledCount}.{(rebootRequired ? " Требуется перезагрузка." : string.Empty)}";
+            await Task.Delay(2200);
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Ошибка транзакции", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex)
+        {
+            TweakApplyTone = "error";
+            TweakApplyStatus = $"Ошибка применения твиков: {ex.Message}";
+            MessageBox.Show(ex.Message, "Ошибка транзакции", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
         finally
         {
             IsGlobalBusy = false;
+            IsTweakApplying = false;
+            TweakApplyStatus = string.Empty;
+            TweakApplyTone = "running";
+            TweakApplyProgress = 0;
+            TweakApplyDone = 0;
+            TweakApplyTotal = 0;
             StatusMessage = string.Empty;
             OnPropertyChanged(nameof(PendingCount));
             OnPropertyChanged(nameof(HasPendingChanges));
@@ -3286,6 +3882,7 @@ public class MainViewModel : ObservableObject
                     var record = await tweak.CommitChangeWithTransactionAsync();
                     if (record != null) await TransactionManager.CommitTransactionAsync(record);
                 }
+                MarkDriftExpectation(tweak, false);
                 completed++;
                 StatusMessage = $"Восстановление: {tweak.Name} ({completed}/{profile.Changes.Count})";
             }
@@ -3375,7 +3972,8 @@ public class MainViewModel : ObservableObject
         RiskLevel risk = RiskLevel.Safe,
         string userWhy = "",
         string techWhy = "",
-        string rebootReq = "Мгновенно")
+        string rebootReq = "Мгновенно",
+        bool homeUnsupported = false)
     {
         if (_allTweaks.Any(t => t.Id == id)) return;
 
@@ -3437,7 +4035,7 @@ public class MainViewModel : ObservableObject
         string targetValStr = delKey ? "(Удаление ключа/значения)" : $"{valName} = {targetVal} (DWORD/SZ)";
         string techFull = $"{hiveStr}\\{path}\nПараметр: {targetValStr}\n{techWhy}".Trim();
 
-        var vm = new TweakViewModel(tweak, revertAction, snapshotFunc, isFeatured, risk)
+        var vm = new TweakViewModel(tweak, revertAction, snapshotFunc, isFeatured, risk, homeUnsupported)
         {
             UserWhy = string.IsNullOrWhiteSpace(userWhy) ? desc : userWhy,
             TechDetails = techFull,
@@ -3463,7 +4061,8 @@ public class MainViewModel : ObservableObject
         RiskLevel risk = RiskLevel.Safe,
         string userWhy = "",
         string techWhy = "",
-        string rebootReq = "После перезапуска службы или перезагрузки")
+        string rebootReq = "После перезапуска службы или перезагрузки",
+        bool homeUnsupported = false)
     {
         if (_allTweaks.Any(t => t.Id == id)) return;
 
@@ -3506,7 +4105,7 @@ public class MainViewModel : ObservableObject
         string defModeStr = defMode switch { 2 => "Auto (2)", 3 => "Manual/Demand (3)", 4 => "Disabled (4)", _ => defMode.ToString() };
         string techFull = $"Служба Win32: {srvName}\nРежим запуска: Disabled (Start=4, по умолч: {defModeStr})\nПуть: HKLM\\SYSTEM\\CurrentControlSet\\Services\\{srvName}\n{techWhy}".Trim();
 
-        var vm = new TweakViewModel(tweak, revertAction, snapshotFunc, isFeatured, risk)
+        var vm = new TweakViewModel(tweak, revertAction, snapshotFunc, isFeatured, risk, homeUnsupported)
         {
             UserWhy = string.IsNullOrWhiteSpace(userWhy) ? desc : userWhy,
             TechDetails = techFull,
@@ -3532,7 +4131,8 @@ public class MainViewModel : ObservableObject
         RiskLevel risk = RiskLevel.Safe,
         string userWhy = "",
         string techWhy = "",
-        string rebootReq = "Мгновенно")
+        string rebootReq = "Мгновенно",
+        bool homeUnsupported = false)
     {
         if (_allTweaks.Any(t => t.Id == id)) return;
 
@@ -3564,7 +4164,7 @@ public class MainViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(techWhy)) lines.Add(techWhy);
         string techFull = string.Join("\n", lines).Trim();
 
-        var vm = new TweakViewModel(tweak, revertAction, snapshotFunc, isFeatured, risk)
+        var vm = new TweakViewModel(tweak, revertAction, snapshotFunc, isFeatured, risk, homeUnsupported)
         {
             UserWhy = string.IsNullOrWhiteSpace(userWhy) ? desc : userWhy,
             TechDetails = techFull,
@@ -3578,6 +4178,538 @@ public class MainViewModel : ObservableObject
 
         _allTweaks.Add(vm);
         if (isFeatured) DashboardTweaks.Add(vm);
+    }
+
+    // =====================================================================================
+    // ПРОФИЛИ, ПРЕСЕТЫ, ЭКСПОРТ/ИМПОРТ И ЗАЩИТА ОТ СБРОСА
+    // =====================================================================================
+
+    private void LoadCustomProfiles()
+    {
+        _customProfiles.Clear();
+        _customProfiles.AddRange(ProfileStorageService.LoadCustomProfiles().OrderByDescending(profile => profile.CreatedAt));
+    }
+
+    public IReadOnlyList<BuiltInPresetInfo> GetBuiltInPresets()
+    {
+        var minimal = _allTweaks.Where(t => t.IsAvailable && t.IsFeatured && t.Risk == RiskLevel.Safe && t.Category != "Интерфейс").ToList();
+        if (minimal.Count == 0)
+            minimal = _allTweaks.Where(t => t.IsAvailable && t.Risk == RiskLevel.Safe && t.Category != "Интерфейс").Take(8).ToList();
+        var standard = _allTweaks.Where(t => t.IsAvailable && t.Risk == RiskLevel.Safe && t.Category != "Интерфейс").ToList();
+        var advanced = _allTweaks.Where(t => t.IsAvailable && (t.Risk == RiskLevel.Safe || t.Risk == RiskLevel.Advanced) && t.Category != "Интерфейс").ToList();
+        return new[]
+        {
+            BuildPresetInfo("minimal", "Минимальный", "Только ключевые безопасные твики из сводки: быстрый старт без глубокого вмешательства.", minimal),
+            BuildPresetInfo("standard", "Стандартный", "Все безопасные системные твики без настроек интерфейса и экспериментальных параметров.", standard),
+            BuildPresetInfo("advanced", "Продвинутый", "Безопасные и продвинутые системные твики; интерфейс и экспериментальные параметры не затрагиваются.", advanced)
+        };
+    }
+
+    private static BuiltInPresetInfo BuildPresetInfo(string id, string name, string description, IReadOnlyList<TweakViewModel> tweaks) =>
+        new(
+            id, name, description,
+            tweaks.Select(t => t.Id).ToList(),
+            tweaks.Select(t => t.Category).Distinct().OrderBy(category => category).ToList(),
+            tweaks.Select(t => t.Name).ToList());
+
+    public string ResolveTweakName(string id) =>
+        _allTweaks.FirstOrDefault(t => string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase))?.Name ?? id;
+
+    public bool SaveCurrentAsCustomProfile(string name)
+    {
+        if (IsGlobalBusy) return false;
+        var trimmed = (name ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            NotifyUser("Введите название профиля.", "warning");
+            return false;
+        }
+        if (trimmed.Length > 60) trimmed = trimmed[..60];
+        var ids = _allTweaks
+            .Where(t => t.CurrentState || (t.HasPendingChange && t.TargetState))
+            .Select(t => t.Id)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (ids.Count == 0)
+        {
+            NotifyUser("Нет включённых твиков: включите и примените нужные твики, затем сохраните профиль.", "warning");
+            return false;
+        }
+
+        var existing = _customProfiles.FirstOrDefault(profile => string.Equals(profile.Name, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            existing.TweakIds = ids;
+            existing.CreatedAt = DateTime.Now;
+        }
+        else
+        {
+            _customProfiles.Add(new CustomTweakProfile
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = trimmed,
+                TweakIds = ids,
+                CreatedAt = DateTime.Now
+            });
+        }
+        ProfileStorageService.SaveCustomProfiles(_customProfiles);
+        NotifyUser($"Профиль «{trimmed}» сохранён: твиков — {ids.Count}.", "success");
+        return true;
+    }
+
+    public void DeleteCustomProfile(string id)
+    {
+        if (IsGlobalBusy || string.IsNullOrWhiteSpace(id)) return;
+        var removed = _customProfiles.RemoveAll(profile => string.Equals(profile.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (removed > 0)
+        {
+            ProfileStorageService.SaveCustomProfiles(_customProfiles);
+            NotifyUser("Профиль удалён.", "info");
+        }
+    }
+
+    public async Task ApplyProfileAsync(string profileId)
+    {
+        if (IsGlobalBusy || string.IsNullOrWhiteSpace(profileId)) return;
+        EnsureDriftStateLoaded();
+
+        var preset = GetBuiltInPresets().FirstOrDefault(item => string.Equals(item.Id, profileId, StringComparison.OrdinalIgnoreCase));
+        string displayName;
+        List<string> ids;
+        if (preset != null)
+        {
+            displayName = $"Пресет «{preset.Name}»";
+            ids = preset.TweakIds.ToList();
+        }
+        else
+        {
+            var custom = _customProfiles.FirstOrDefault(item => string.Equals(item.Id, profileId, StringComparison.OrdinalIgnoreCase));
+            if (custom == null)
+            {
+                NotifyUser("Профиль не найден.", "warning");
+                return;
+            }
+            displayName = $"Профиль «{custom.Name}»";
+            ids = custom.TweakIds.ToList();
+        }
+
+        var available = _allTweaks
+            .Where(t => t.IsAvailable && ids.Contains(t.Id, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+        if (available.Count == 0)
+        {
+            NotifyUser($"{displayName}: нет твиков, доступных на этой редакции Windows.", "warning");
+            return;
+        }
+        var targets = available.Where(t => !t.CurrentState || !t.TargetState).ToList();
+        if (targets.Count == 0)
+        {
+            NotifyUser($"{displayName}: все твики уже включены.", "info");
+            return;
+        }
+
+        var (_, error) = await ApplyTweakSetCoreAsync(targets, "Применение профиля", $"{displayName}: применено твиков — {{count}}.");
+        if (error != null)
+            MessageBox.Show($"Ошибка применения профиля: {error}", "Профили", MessageBoxButton.OK, MessageBoxImage.Error);
+    }
+
+    public async Task ExportSettingsAsync()
+    {
+        if (IsGlobalBusy) return;
+        try
+        {
+            var entries = _allTweaks
+                .Where(t => t.CurrentState || (t.HasPendingChange && t.TargetState))
+                .Select(t => new ExportedTweakEntry { Id = t.Id, Name = t.Name })
+                .ToList();
+            if (entries.Count == 0)
+            {
+                NotifyUser("Нет включённых твиков для экспорта.", "warning");
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "Экспорт настроек HeroTweaker",
+                Filter = "Настройки HeroTweaker (*.json)|*.json|Все файлы (*.*)|*.*",
+                FileName = $"HeroTweaker-settings-{DateTime.Now:yyyyMMdd-HHmm}.json",
+                DefaultExt = ".json",
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            var file = new ExportedSettingsFile
+            {
+                FormatVersion = 1,
+                AppVersion = AppVersionDisplay,
+                ExportedAt = DateTime.Now,
+                Tweaks = entries
+            };
+            var json = JsonSerializer.Serialize(file, new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+            });
+            await File.WriteAllTextAsync(dialog.FileName, json);
+            NotifyUser($"Настройки экспортированы: твиков — {entries.Count}.", "success");
+            MessageBox.Show($"Экспортировано твиков: {entries.Count}.\n\nФайл: {dialog.FileName}", "Экспорт настроек", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Не удалось экспортировать настройки: {ex.Message}", "Экспорт настроек", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    public async Task ImportSettingsAsync()
+    {
+        if (IsGlobalBusy) return;
+        try
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "Импорт настроек HeroTweaker",
+                Filter = "Настройки HeroTweaker (*.json)|*.json|Все файлы (*.*)|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            ExportedSettingsFile? file;
+            try
+            {
+                var json = await File.ReadAllTextAsync(dialog.FileName);
+                file = JsonSerializer.Deserialize<ExportedSettingsFile>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Не удалось прочитать файл настроек: {ex.Message}", "Импорт настроек", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var entries = file?.Tweaks ?? new List<ExportedTweakEntry>();
+            var ids = entries.Select(entry => entry.Id).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (ids.Count == 0)
+            {
+                MessageBox.Show("В файле нет твиков для импорта.", "Импорт настроек", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var lookup = _allTweaks.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+            var known = ids.Where(id => lookup.ContainsKey(id)).Select(id => lookup[id]).ToList();
+            var available = known.Where(t => t.IsAvailable).ToList();
+            var unavailableCount = known.Count - available.Count;
+            var unknownCount = ids.Count - known.Count;
+            var toEnable = available.Where(t => !t.CurrentState || !t.TargetState).ToList();
+            var alreadyCount = available.Count - toEnable.Count;
+
+            if (available.Count == 0)
+            {
+                var lines = new List<string> { "В файле не найдено применимых твиков." };
+                if (unavailableCount > 0) lines.Add($"Недоступно на этой редакции Windows: {unavailableCount}.");
+                if (unknownCount > 0) lines.Add($"Неизвестных приложению твиков: {unknownCount}.");
+                MessageBox.Show(string.Join("\n", lines), "Импорт настроек", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var message = $"Найдено твиков в файле: {ids.Count}.\nПрименимо на этом ПК: {available.Count}.\nУже включено: {alreadyCount}.\nБудет включено: {toEnable.Count}." +
+                (unavailableCount > 0 ? $"\nПропущено недоступных на этой редакции: {unavailableCount}." : string.Empty) +
+                (unknownCount > 0 ? $"\nПропущено неизвестных ID: {unknownCount}." : string.Empty) +
+                "\n\nПрименить настройки из файла?";
+            var confirm = MessageBox.Show(message, "Импорт настроек", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (confirm != MessageBoxResult.Yes) return;
+            if (toEnable.Count == 0)
+            {
+                NotifyUser("Все применимые твики из файла уже включены.", "info");
+                return;
+            }
+
+            EnsureDriftStateLoaded();
+            var (_, error) = await ApplyTweakSetCoreAsync(toEnable, "Импорт настроек", "Импорт завершён: применено твиков — {count}.");
+            if (error != null)
+                MessageBox.Show($"Импорт завершился с ошибкой: {error}", "Импорт настроек", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Не удалось импортировать настройки: {ex.Message}", "Импорт настроек", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    public void EnsureDriftStateLoaded()
+    {
+        if (_driftStateInitialized) return;
+        _driftStateInitialized = true;
+        var loaded = ProfileStorageService.LoadDriftState();
+        if (loaded != null)
+        {
+            _driftState = loaded;
+        }
+        else
+        {
+            _driftState = new DriftState
+            {
+                ExpectedTweakIds = _allTweaks.Where(t => t.IsAvailable && t.CurrentState).Select(t => t.Id).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            };
+            ProfileStorageService.SaveDriftState(_driftState);
+        }
+
+        DriftSessions.Clear();
+        foreach (var session in _driftState.Sessions.OrderByDescending(s => s.Timestamp).Take(30))
+            DriftSessions.Add(session);
+        OnPropertyChanged(nameof(DriftBaselineCount));
+    }
+
+    private void MarkDriftExpectation(TweakViewModel tweak, bool expected)
+    {
+        EnsureDriftStateLoaded();
+        var list = _driftState.ExpectedTweakIds;
+        bool exists = list.Any(id => string.Equals(id, tweak.Id, StringComparison.OrdinalIgnoreCase));
+        if (expected && tweak.IsAvailable)
+        {
+            if (!exists) list.Add(tweak.Id);
+        }
+        else if (!expected && exists)
+        {
+            list.RemoveAll(id => string.Equals(id, tweak.Id, StringComparison.OrdinalIgnoreCase));
+        }
+        ProfileStorageService.SaveDriftState(_driftState);
+        OnPropertyChanged(nameof(DriftBaselineCount));
+        OnPropertyChanged(nameof(EnabledTweakCount));
+    }
+
+    private void StartDriftWatcher()
+    {
+        EnsureDriftStateLoaded();
+        if (_driftTimer == null)
+        {
+            _driftTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
+            _driftTimer.Tick += async (_, _) => await CheckDriftAsync(manual: false);
+        }
+        _driftTimer.Start();
+        _ = CheckDriftAsync(manual: false);
+    }
+
+    public async Task CheckDriftAsync(bool manual = false)
+    {
+        if (IsDriftChecking) return;
+        EnsureDriftStateLoaded();
+        await RunDriftCheckInternalAsync();
+        if (manual && _driftedTweaks.Count == 0)
+            NotifyUser("Проверка завершена: сброса настроек не обнаружено.", "success");
+    }
+
+    private async Task RunDriftCheckInternalAsync()
+    {
+        if (IsDriftChecking) return;
+        IsDriftChecking = true;
+        try
+        {
+            var expectedIds = _driftState.ExpectedTweakIds.ToList();
+            var available = _allTweaks.Where(t => t.IsAvailable).ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+            var toCheck = expectedIds.Where(id => available.ContainsKey(id)).Select(id => available[id]).ToList();
+            var driftedIds = await Task.Run(() => toCheck.Where(t => !t.CheckAppliedNow()).Select(t => t.Id).ToList());
+            var drifted = driftedIds.Where(id => available.ContainsKey(id))
+                .Select(id => available[id])
+                .Select(t => new DriftedTweakInfo(t.Id, t.Name, t.Category))
+                .ToList();
+
+            _driftedTweaks.Clear();
+            _driftedTweaks.AddRange(drifted);
+            _driftState.LastCheck = DateTime.Now;
+            LastDriftCheckText = $"Последняя проверка: {DateTime.Now:dd.MM.yyyy HH:mm:ss} · в защите: {toCheck.Count} · сброшено: {drifted.Count}";
+
+            var signature = string.Join("|", drifted.Select(item => item.Id).OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
+            if (drifted.Count > 0 && !string.Equals(signature, _lastDriftSignature, StringComparison.Ordinal))
+            {
+                _lastDriftSignature = signature;
+                AddDriftSession(new DriftSessionRecord
+                {
+                    Timestamp = DateTime.Now,
+                    FoundCount = drifted.Count,
+                    RestoredCount = 0,
+                    Status = "Обнаружен сброс настроек",
+                    TweakNames = drifted.Select(item => item.Name).Take(15).ToList()
+                });
+                NotifyUser($"Обнаружен сброс настроек: {drifted.Count} твиков. Открой раздел «Профили», чтобы вернуть настройки.", "warning");
+            }
+            else if (drifted.Count == 0)
+            {
+                _lastDriftSignature = string.Empty;
+            }
+            ProfileStorageService.SaveDriftState(_driftState);
+        }
+        catch (Exception ex)
+        {
+            LastDriftCheckText = $"Ошибка проверки дрейфа: {ex.Message}";
+        }
+        finally
+        {
+            IsDriftChecking = false;
+        }
+    }
+
+    private void AddDriftSession(DriftSessionRecord record)
+    {
+        _driftState.Sessions.Insert(0, record);
+        if (_driftState.Sessions.Count > 30)
+            _driftState.Sessions.RemoveRange(30, _driftState.Sessions.Count - 30);
+        DriftSessions.Insert(0, record);
+        while (DriftSessions.Count > 30) DriftSessions.RemoveAt(DriftSessions.Count - 1);
+        ProfileStorageService.SaveDriftState(_driftState);
+    }
+
+    public async Task RestoreDriftedTweaksAsync()
+    {
+        if (IsGlobalBusy || IsDriftRestoring) return;
+        EnsureDriftStateLoaded();
+        var targets = _driftedTweaks.ToList();
+        if (targets.Count == 0)
+        {
+            NotifyUser("Сброшенных твиков не обнаружено.", "info");
+            return;
+        }
+
+        IsDriftRestoring = true;
+        try
+        {
+            var lookup = _allTweaks.Where(t => t.IsAvailable).ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+            var tweaks = targets.Where(item => lookup.ContainsKey(item.Id)).Select(item => lookup[item.Id]).Distinct().ToList();
+            if (tweaks.Count == 0)
+            {
+                NotifyUser("Нет доступных твиков для восстановления.", "warning");
+                return;
+            }
+
+            var (applied, error) = await ApplyTweakSetCoreAsync(tweaks, "Восстановление настроек", "Настройки восстановлены: твиков — {count}.");
+            AddDriftSession(new DriftSessionRecord
+            {
+                Timestamp = DateTime.Now,
+                FoundCount = targets.Count,
+                RestoredCount = applied,
+                Status = error == null && applied == targets.Count ? "Настройки восстановлены" : "Восстановлено частично",
+                TweakNames = targets.Select(item => item.Name).Take(15).ToList()
+            });
+            if (error != null)
+                MessageBox.Show($"Восстановление настроек прошло с ошибкой: {error}", "Защита настроек", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await RunDriftCheckInternalAsync();
+        }
+        finally
+        {
+            IsDriftRestoring = false;
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private async Task<(int Applied, string? Error)> ApplyTweakSetCoreAsync(IReadOnlyList<TweakViewModel> tweaks, string progressPrefix, string doneStatusTemplate)
+    {
+        if (tweaks.Count == 0) return (0, null);
+        var pendingTargets = new List<TweakViewModel>();
+        foreach (var tw in tweaks)
+        {
+            if (!tw.IsAvailable) continue;
+            tw.RefreshState();
+            if (!tw.CurrentState) pendingTargets.Add(tw);
+        }
+        if (pendingTargets.Count == 0) return (0, null);
+
+        IsGlobalBusy = true;
+        ProgressValue = 0;
+        IsProgressIndeterminate = false;
+        IsTweakApplying = true;
+        TweakApplyTone = "running";
+        TweakApplyProgress = 0;
+        TweakApplyDone = 0;
+        TweakApplyTotal = pendingTargets.Count;
+        TweakApplyStatus = $"{progressPrefix}: подготовка…";
+        int applied = 0;
+        try
+        {
+            foreach (var tw in pendingTargets)
+            {
+                if (!tw.IsAvailable) continue;
+                tw.TargetState = true;
+                TweakApplyStatus = $"{progressPrefix}: {tw.Name}";
+                var record = await tw.CommitChangeWithTransactionAsync();
+                if (record != null) await TransactionManager.CommitTransactionAsync(record);
+                MarkDriftExpectation(tw, true);
+                applied++;
+                TweakApplyDone = applied;
+                var percent = (double)applied / pendingTargets.Count * 100;
+                ProgressValue = percent;
+                TweakApplyProgress = percent;
+                await Task.Delay(60);
+            }
+
+            foreach (var t in _allTweaks) t.RefreshState();
+            RefreshAuditHistory();
+            await RecalculateHealthScoreAsync();
+            TweakApplyTone = "done";
+            TweakApplyProgress = 100;
+            TweakApplyStatus = doneStatusTemplate.Replace("{count}", applied.ToString());
+            await Task.Delay(1800);
+            return (applied, null);
+        }
+        catch (Exception ex)
+        {
+            TweakApplyTone = "error";
+            TweakApplyStatus = $"Ошибка применения: {ex.Message}";
+            return (applied, ex.Message);
+        }
+        finally
+        {
+            IsGlobalBusy = false;
+            IsTweakApplying = false;
+            TweakApplyStatus = string.Empty;
+            TweakApplyTone = "running";
+            TweakApplyProgress = 0;
+            TweakApplyDone = 0;
+            TweakApplyTotal = 0;
+            StatusMessage = string.Empty;
+            OnPropertyChanged(nameof(PendingCount));
+            OnPropertyChanged(nameof(HasPendingChanges));
+            OnPropertyChanged(nameof(EnabledTweakCount));
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private void RegisterPauseUpdatesTweak()
+    {
+        const string id = "wu_pause_updates";
+        if (_allTweaks.Any(t => t.Id == id)) return;
+
+        var tweak = new PauseUpdatesTweak(
+            id,
+            "Приостановить обновления Windows на 35 дней",
+            "Приостанавливает обновления качества и функций через политики Windows Update на 35 дней с текущей даты.",
+            "Обновления");
+        Func<Task> revertAction = () => tweak.RollbackAsync();
+        Func<TransactionRecord?> snapshotFunc = () =>
+        {
+            var r = new TransactionRecord { TweakId = id, TweakName = tweak.Name, Category = tweak.Category };
+            foreach (var valueName in PauseUpdatesTweak.RegistryValueNames)
+            {
+                try
+                {
+                    var s = TransactionManager.CreateRegistrySnapshot(RegistryHive.LocalMachine, PauseUpdatesTweak.RegistrySubKey, valueName);
+                    if (s != null) r.Snapshots.Add(s);
+                }
+                catch { }
+            }
+            return r;
+        };
+
+        var vm = new TweakViewModel(tweak, revertAction, snapshotFunc, false, RiskLevel.Advanced, unsupportedOnHome: true)
+        {
+            UserWhy = "При включении записывается текущая дата начала паузы: обновления качества и функций не устанавливаются 35 дней, после чего пауза истекает автоматически.",
+            TechDetails = "WindowsUpdate: PauseQualityUpdatesStartTime и PauseFeatureUpdatesStartTime = текущая дата (yyyy-MM-dd). Действует 35 дней; при откате значения удаляются. Политика Pro+/Enterprise/Education.",
+            RebootText = "После обновления политики (до 24 часов) или перезагрузки",
+            OnPendingStateChanged = () =>
+            {
+                OnPropertyChanged(nameof(PendingCount));
+                OnPropertyChanged(nameof(HasPendingChanges));
+            }
+        };
+        _allTweaks.Add(vm);
     }
 
     private void RegisterTweaks()
@@ -3719,7 +4851,8 @@ public class MainViewModel : ObservableObject
             delKey: true,
             userWhy: "Встроенный Copilot перестаёт открываться в интерфейсе Windows. Требуется Windows 11 23H2 или новее; на старых сборках параметр не используется.",
             techWhy: "WindowsCopilot: TurnOffWindowsCopilot = 1 (DWORD). Политика отключает Windows Copilot для текущего пользователя; при откате значение удаляется.",
-            rebootReq: "После выхода из сеанса или перезагрузки");
+            rebootReq: "После выхода из сеанса или перезагрузки",
+            homeUnsupported: true);
 
         RegTweak("recall_disable", "Отключить Windows Recall", "Отключает сохранение снимков Recall в Windows 11 24H2+ на устройствах Copilot+.", "Приватность",
             RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableAIDataAnalysis", 1, 0,
@@ -3727,7 +4860,8 @@ public class MainViewModel : ObservableObject
             risk: RiskLevel.Advanced,
             userWhy: "Политика запрещает Windows Recall сохранять периодические снимки активности. На устройствах без поддержки Recall или на старых сборках параметр не действует.",
             techWhy: "WindowsAI: DisableAIDataAnalysis = 1 (DWORD). Отключает анализ данных и снимки Recall для устройства; при откате значение удаляется.",
-            rebootReq: "Требуется перезагрузка ПК");
+            rebootReq: "Требуется перезагрузка ПК",
+            homeUnsupported: true);
 
         RegTweak("camera_apps_deny", "Запретить приложениям доступ к камере", "Запрещает приложениям использовать камеру через политику конфиденциальности Windows.", "Приватность",
             RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessCamera", 2, 0,
@@ -3750,6 +4884,117 @@ public class MainViewModel : ObservableObject
             userWhy: "Windows перестаёт учитывать и показывать недавно запущенные программы в меню «Пуск».",
             techWhy: "Explorer\\Advanced: Start_TrackProgs = 0. Отключает учёт недавних приложений в меню «Пуск» для текущего пользователя; не затрагивает список недавних документов Start_TrackDocs.",
             rebootReq: "Требуется перезапуск Проводника");
+
+        RegTweak("privacy_online_speech_policy", "Отключить онлайн-распознавание речи (политика)", "Запрещает Windows отправлять голосовой ввод в облачную службу распознавания речи. Не влияет на обычный ввод с клавиатуры.", "Приватность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\InputPersonalization", "AllowInputPersonalization", 0, 1,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "Онлайн-диктовка и голосовой ввод перестанут использовать облачное распознавание. Клавиатура, мышь и обычные приложения продолжат работать как раньше.",
+            techWhy: "InputPersonalization: AllowInputPersonalization = 0 (DWORD). Политика отключает онлайн-персонализацию ввода и облачную речь; при откате значение удаляется. Редакции Pro+/Enterprise/Education.",
+            rebootReq: "После выхода из сеанса или перезагрузки",
+            homeUnsupported: true);
+
+        RegTweak("privacy_online_speech_user", "Отключить онлайн-распознавание речи (для Home)", "Пользовательский параметр отключения онлайн-распознавания речи, доступный и в Windows Home.", "Приватность",
+            RegistryHive.CurrentUser, @"Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy", "HasAccepted", 0, 1,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "Онлайн-диктовка перестаёт отправлять голос в облако; настройка действует для текущего пользователя и работает в домашней редакции.",
+            techWhy: "HKCU\\Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy: HasAccepted = 0 (DWORD). Пользовательский переключатель согласия на онлайн-распознавание речи; при откате значение удаляется.",
+            rebootReq: "После выхода из сеанса или перезагрузки");
+
+        RegTweak("privacy_notifications_access", "Запретить приложениям доступ к уведомлениям", "Запрещает всем приложениям читать уведомления Windows через политику AppPrivacy.", "Приватность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessNotifications", 2, 0,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "Приложения теряют доступ к уведомлениям: помощники, виджеты и часть фоновых сервисов могут работать иначе.",
+            techWhy: "AppPrivacy: LetAppsAccessNotifications = 2 (Force Deny). Политика запрещает приложениям доступ к уведомлениям; при откате значение удаляется.",
+            rebootReq: "После перезапуска приложения или перезагрузки",
+            homeUnsupported: true);
+
+        RegTweak("privacy_background_apps_policy", "Запретить приложениям работать в фоне (политика)", "Запрещает приложениям Windows работать в фоне через политику AppPrivacy. Отдельно от пользовательского твика фоновых приложений.", "Приватность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsRunInBackground", 2, 0,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "Почта, мессенджеры, синхронизация и другие приложения перестанут обновляться в фоне, пока вы их не открыли.",
+            techWhy: "AppPrivacy: LetAppsRunInBackground = 2 (Force Deny). Политика запрещает фоновую активность приложений Windows; при откате значение удаляется.",
+            rebootReq: "После перезапуска приложения или перезагрузки",
+            homeUnsupported: true);
+
+        MultiRegTweak("privacy_voice_activation", "Запретить голосовую активацию приложений", "Запрещает приложениям активироваться по голосовой команде, в том числе на экране блокировки.", "Приватность",
+            new[]
+            {
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsActivateWithVoice", 2, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsActivateWithVoiceAboveLock", 2, 0, deleteValueOnRollback: true)
+            },
+            risk: RiskLevel.Advanced,
+            userWhy: "Приложения не смогут активироваться по ключевому слову, в том числе на экране блокировки; обычный доступ к микрофону это не отключает.",
+            techWhy: "AppPrivacy: LetAppsActivateWithVoice = 2 и LetAppsActivateWithVoiceAboveLock = 2 (Force Deny). Политики запрещают голосовую активацию приложений; при откате значения удаляются.",
+            rebootReq: "После перезапуска приложения или перезагрузки",
+            homeUnsupported: true);
+
+        MultiRegTweak("privacy_personal_data_pack", "Запретить приложениям доступ к личным данным", "Запрещает приложениям доступ к контактам, календарю, почте, сообщениям, журналу звонков и данным учётной записи.", "Приватность",
+            new[]
+            {
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessContacts", 2, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessCalendar", 2, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessEmail", 2, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessMessaging", 2, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessCallHistory", 2, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsAccessAccountInfo", 2, 0, deleteValueOnRollback: true)
+            },
+            risk: RiskLevel.Advanced,
+            userWhy: "Приложения теряют доступ к контактам, календарю, почте, сообщениям, журналу звонков и данным учётной записи; сценарии интеграции с почтой и календарём могут нарушиться.",
+            techWhy: "AppPrivacy: LetAppsAccessContacts, LetAppsAccessCalendar, LetAppsAccessEmail, LetAppsAccessMessaging, LetAppsAccessCallHistory, LetAppsAccessAccountInfo = 2 (Force Deny). Политики запрещают доступ приложений к личным данным; при откате значения удаляются.",
+            rebootReq: "После перезапуска приложения или перезагрузки",
+            homeUnsupported: true);
+
+        RegTweak("privacy_wer_disabled", "Отключить отчёты об ошибках Windows (WER)", "Запрещает Windows Error Reporting собирать и отправлять отчёты о сбоях.", "Приватность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting", "Disabled", 1, 0,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "Windows перестаёт собирать и отправлять отчёты о сбоях; диагностировать проблемы приложений станет сложнее.",
+            techWhy: "Windows Error Reporting: Disabled = 1 (DWORD, политика WerDisable_2). Отключает сбор и отправку отчётов WER; при откате значение удаляется.",
+            rebootReq: "После перезагрузки ПК");
+
+        RegTweak("privacy_find_my_device", "Отключить поиск устройства (Find My Device)", "Запрещает поиск потерянного устройства через учётную запись Microsoft.", "Приватность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\FindMyDevice", "AllowFindMyDevice", 0, 1,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "Функция «Найти моё устройство» перестанет определять местоположение ПК по запросу из учётной записи Microsoft.",
+            techWhy: "FindMyDevice: AllowFindMyDevice = 0 (DWORD). Политика отключает Find My Device; при откате значение удаляется. Редакции Pro+/Enterprise/Education.",
+            rebootReq: "После перезагрузки ПК",
+            homeUnsupported: true);
+
+        RegTweak("ai_click_to_do_disable", "Отключить Click to Do", "Отключает функцию Click to Do в Windows 11 24H2/25H2 на устройствах Copilot+ PC.", "Приватность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableClickToDo", 1, 0,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "Сочетание Ctrl+Win/Q и действия Click to Do перестанут открываться. Требуется Windows 11 24H2+ и Copilot+ PC; на обычных ПК параметр может не действовать.",
+            techWhy: "WindowsAI: DisableClickToDo = 1 (DWORD). Политика отключает Click to Do; при откате значение удаляется. Редакции Pro+/Enterprise/Education, Copilot+ PC.",
+            rebootReq: "После выхода из сеанса или перезагрузки",
+            homeUnsupported: true);
+
+        MultiRegTweak("ai_paint_disable", "Отключить ИИ-функции Paint", "Убирает Cocreator, Generative Fill и Image Creator в Paint.", "Приватность",
+            new[]
+            {
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"Software\Microsoft\Windows\CurrentVersion\Policies\Paint", "DisableCocreator", 1, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"Software\Microsoft\Windows\CurrentVersion\Policies\Paint", "DisableGenerativeFill", 1, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, @"Software\Microsoft\Windows\CurrentVersion\Policies\Paint", "DisableImageCreator", 1, 0, deleteValueOnRollback: true)
+            },
+            risk: RiskLevel.Safe,
+            userWhy: "ИИ-кнопки Paint перестанут работать; обычные инструменты рисования не затрагиваются.",
+            techWhy: "Paint: DisableCocreator = 1, DisableGenerativeFill = 1, DisableImageCreator = 1 (DWORD). Политики отключают ИИ-функции Paint; при откате значения удаляются.",
+            rebootReq: "После перезапуска Paint или перезагрузки",
+            homeUnsupported: true);
+
+        RegTweak("ai_recall_remove", "Удалить компонент Windows Recall", "Отключает и удаляет компонент Recall на устройствах Copilot+ в Windows 11 24H2+. Существующие снимки удаляются безвозвратно.", "Приватность",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "AllowRecallEnablement", 0, 1,
+            delKey: true,
+            risk: RiskLevel.Experimental,
+            userWhy: "Компонент Recall удаляется, а сохранённые снимки стираются. Возврат может потребовать переустановки компонента и перезагрузки; на устройствах без Copilot+ параметр не действует.",
+            techWhy: "WindowsAI: AllowRecallEnablement = 0 (DWORD). Запрещает включение и удаляет компонент Recall; при откате значение удаляется. Редакции Pro+/Enterprise/Education.",
+            rebootReq: "Требуется перезагрузка ПК",
+            homeUnsupported: true);
 
         // 2. ПРОИЗВОДИТЕЛЬНОСТЬ И ИГРЫ
         RegTweak("uac_silent_admin", "Убирать запрос UAC для администратора", "Автоматически одобряет запрос повышения прав от приложений. Обычные программы без запроса не принудительно запускаются от администратора.", "Производительность",
@@ -4227,7 +5472,8 @@ public class MainViewModel : ObservableObject
             RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", 1, 0, delKey: true,
             isFeatured: true,
             userWhy: "Windows Update больше никогда не заменит ваш свежий драйвер видеокарты (NVIDIA/AMD) старой урезанной версией из каталога Microsoft.",
-            techWhy: "WindowsUpdate: ExcludeWUDriversInQualityUpdate = 1. Исключает класс драйверов из поиска обновлений качества Windows Update Client.");
+            techWhy: "WindowsUpdate: ExcludeWUDriversInQualityUpdate = 1. Исключает класс драйверов из поиска обновлений качества Windows Update Client.",
+            homeUnsupported: true);
 
         RegTweak("delivery_opt_p2p", "Запретить P2P раздачу обновлений (Delivery)", "Windows больше не будет отдавать скачанные обновления другим ПК через интернет.", "Обновления",
             RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\DeliveryOptimization", "SystemSettingsDownloadMode", 0, 1,
@@ -4237,7 +5483,8 @@ public class MainViewModel : ObservableObject
         RegTweak("no_auto_reboot_users", "Запретить перезагрузку ПК при работе пользователя", "Блокирует принудительный рестарт после апдейтов, пока в системе есть активный пользователь.", "Обновления",
             RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoRebootWithLoggedOnUsers", 1, 0, delKey: true,
             userWhy: "Компьютер никогда внезапно не перезагрузится посреди вашей важной работы или игры из-за скачанного обновления.",
-            techWhy: "WindowsUpdate\\AU: NoAutoRebootWithLoggedOnUsers = 1. Блокирует таймер принудительной перезагрузки сессии Winlogon.");
+            techWhy: "WindowsUpdate\\AU: NoAutoRebootWithLoggedOnUsers = 1. Блокирует таймер принудительной перезагрузки сессии Winlogon.",
+            homeUnsupported: true);
 
         RegTweak("disable_speech_model_updates", "Отключить автообновление голосовых моделей", "Запрещает загрузку языковых пакетов распознавания речи в фоновом режиме.", "Обновления",
             RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Speech", "AllowSpeechModelUpdate", 0, 1, delKey: true,
@@ -4247,7 +5494,88 @@ public class MainViewModel : ObservableObject
         RegTweak("disable_auto_update_download", "Только уведомлять о наличии обновлений", "Запрещает автоматическую загрузку тяжелых апдейтов без вашего согласия.", "Обновления",
             RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "AUOptions", 2, 0, delKey: true,
             userWhy: "Windows Update найдет обновление, но не начнет скачивать его втихаря, забивая ваш интернет-канал. Вы сами решаете, когда нажать 'Скачать'.",
-            techWhy: "AUOptions = 2 (Notify for download and notify for install). Переводит режим работы агента автоматических обновлений в ручной режим оповещения.");
+            techWhy: "AUOptions = 2 (Notify for download and notify for install). Переводит режим работы агента автоматических обновлений в ручной режим оповещения.",
+            homeUnsupported: true);
+
+        const string windowsUpdateKey = @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
+        string displayVersion = "24H2";
+        string productVersion = "Windows 11";
+        try
+        {
+            using var currentVersionKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            var displayValue = currentVersionKey?.GetValue("DisplayVersion")?.ToString();
+            if (!string.IsNullOrWhiteSpace(displayValue)) displayVersion = displayValue.Trim();
+            if (displayVersion.Length > 4) displayVersion = displayVersion[..4];
+            if (int.TryParse(currentVersionKey?.GetValue("CurrentBuild")?.ToString(), out var currentBuild) && currentBuild < 22000)
+                productVersion = "Windows 10";
+        }
+        catch { }
+
+        RegTweak("wu_allow_optional_content", "Отключить необязательные обновления и ранние CFR", "Запрещает Windows Update получать необязательные обновления и ранние функции (gradual feature rollouts).", "Обновления",
+            RegistryHive.LocalMachine, windowsUpdateKey, "SetAllowOptionalContent", 0, 1,
+            delKey: true,
+            risk: RiskLevel.Safe,
+            userWhy: "Windows перестанет автоматически забирать необязательные обновления и ранние функции. Обычные обновления безопасности продолжат приходить.",
+            techWhy: "WindowsUpdate: SetAllowOptionalContent = 0 (DWORD, политика AllowOptionalContent в состоянии Disabled). Отключает необязательный контент; при откате значение удаляется. Windows 10 21H2+/Windows 11 22H2+, редакции Pro+.",
+            rebootReq: "После обновления политики (до 24 часов) или перезагрузки",
+            homeUnsupported: true);
+
+        MultiRegTweak("wu_defer_quality_updates", "Отложить обновления качества на 30 дней", "Задерживает установку обновлений качества и исправлений безопасности на 30 дней после выпуска.", "Обновления",
+            new[]
+            {
+                new MultiRegistryValue(RegistryHive.LocalMachine, windowsUpdateKey, "DeferQualityUpdates", 1, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, windowsUpdateKey, "DeferQualityUpdatesPeriodInDays", 30, 0, deleteValueOnRollback: true)
+            },
+            risk: RiskLevel.Advanced,
+            userWhy: "Обновления качества, включая исправления безопасности, будут устанавливаться с задержкой до 30 дней. Это даёт время проверить обновление, но задерживает патчи безопасности.",
+            techWhy: "WindowsUpdate: DeferQualityUpdates = 1, DeferQualityUpdatesPeriodInDays = 30 (DWORD, допустимо 0–30). Политика DeferQualityUpdates; при откате значения удаляются. Редакции Pro+/Enterprise/Education.",
+            rebootReq: "После обновления политики (до 24 часов) или перезагрузки",
+            homeUnsupported: true);
+
+        RegisterPauseUpdatesTweak();
+
+        MultiRegTweak("wu_pin_feature_version", "Закрепить текущую версию Windows", "Не даёт Windows Update переходить на более новую версию функций; качественные обновления безопасности продолжают устанавливаться.", "Обновления",
+            new[]
+            {
+                new MultiRegistryValue(RegistryHive.LocalMachine, windowsUpdateKey, "TargetReleaseVersion", 1, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, windowsUpdateKey, "ProductVersion", productVersion, productVersion, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, windowsUpdateKey, "TargetReleaseVersionInfo", displayVersion, displayVersion, deleteValueOnRollback: true)
+            },
+            risk: RiskLevel.Advanced,
+            userWhy: $"Фиксирует ветку Windows {displayVersion} и отключает автоматический переход на следующую версию функций. После окончания срока поддержки версии обновления безопасности перестанут устанавливаться.",
+            techWhy: $"WindowsUpdate: TargetReleaseVersion = 1, ProductVersion = '{productVersion}', TargetReleaseVersionInfo = '{displayVersion}'. Политика TargetReleaseVersion; при откате значения удаляются. Редакции Pro+/Enterprise/Education.",
+            rebootReq: "После обновления политики (до 24 часов) или перезагрузки",
+            homeUnsupported: true);
+
+        RegTweak("wu_allow_mu_updates", "Запретить обновления других продуктов Microsoft через WU", "Windows Update перестанет обновлять другие продукты Microsoft (Office и другие).", "Обновления",
+            RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "AllowMUUpdateService", 0, 1,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "Windows Update перестанет получать обновления для продуктов Microsoft, кроме Windows. Уже подключённую службу Microsoft Update может потребоваться удалить вручную.",
+            techWhy: "WindowsUpdate\\AU: AllowMUUpdateService = 0 (DWORD). Отключает обновления других продуктов Microsoft через Windows Update; при откате значение удаляется. Возврат может не удалить уже подключённую службу Microsoft Update.",
+            rebootReq: "После обновления политики (до 24 часов) или перезагрузки",
+            homeUnsupported: true);
+
+        MultiRegTweak("wu_notifications_disable", "Отключить уведомления Windows Update", "Убирает уведомления Windows Update, включая предупреждения о перезагрузке. На скачивание и установку обновлений не влияет.", "Обновления",
+            new[]
+            {
+                new MultiRegistryValue(RegistryHive.LocalMachine, windowsUpdateKey, "SetUpdateNotificationLevel", 1, 0, deleteValueOnRollback: true),
+                new MultiRegistryValue(RegistryHive.LocalMachine, windowsUpdateKey, "UpdateNotificationLevel", 2, 0, deleteValueOnRollback: true)
+            },
+            risk: RiskLevel.Advanced,
+            userWhy: "Windows перестанет показывать уведомления об обновлениях и предупреждения о перезагрузке; скачивание и установка продолжат работать по политикам Windows.",
+            techWhy: "WindowsUpdate: SetUpdateNotificationLevel = 1, UpdateNotificationLevel = 2 (DWORD; 2 — отключить все уведомления, включая предупреждения о перезагрузке). При откате значения удаляются. Редакции Pro+/Enterprise/Education.",
+            rebootReq: "После обновления политики (до 24 часов) или перезагрузки",
+            homeUnsupported: true);
+
+        RegTweak("wu_hide_wu_access", "Скрыть ручной доступ к Windows Update", "Убирает кнопку «Проверить обновления» в параметрах Windows. Фоновые обновления продолжают работать.", "Обновления",
+            RegistryHive.LocalMachine, windowsUpdateKey, "SetDisableUXWUAccess", 1, 0,
+            delKey: true,
+            risk: RiskLevel.Advanced,
+            userWhy: "В параметрах Windows пропадёт ручная проверка обновлений; фоновые механизмы Windows Update продолжат работать.",
+            techWhy: "WindowsUpdate: SetDisableUXWUAccess = 1 (DWORD, политика DisableUXWUAccess). Скрывает доступ к Windows Update в интерфейсе; при откате значение удаляется. Редакции Pro+/Enterprise/Education.",
+            rebootReq: "После обновления политики (до 24 часов) или перезагрузки",
+            homeUnsupported: true);
 
         var orderedTweaks = _allTweaks
             .GroupBy(t => t.Category)

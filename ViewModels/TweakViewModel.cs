@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using HeroTweaker.Core.Interfaces;
 using HeroTweaker.Core.Models;
 using HeroTweaker.Core.Models.Transactions;
+using HeroTweaker.Core.Services;
 using HeroTweaker.ViewModels.Base;
 
 namespace HeroTweaker.ViewModels;
@@ -19,6 +20,9 @@ public class TweakViewModel : ObservableObject
     public string Category => _tweak.Category;
     public bool IsFeatured { get; }
     public RiskLevel Risk { get; }
+    public bool UnsupportedOnHome { get; }
+    public bool IsUnsupportedOnHome => UnsupportedOnHome && WindowsEditionService.IsHomeEdition;
+    public bool IsAvailable => !IsUnsupportedOnHome;
 
     // Двухуровневое подробное описание
     private string _userWhy = string.Empty;
@@ -80,7 +84,7 @@ public class TweakViewModel : ObservableObject
 
     public Action? OnPendingStateChanged { get; set; }
 
-    public string RiskText => Risk switch
+    public string RiskText => IsUnsupportedOnHome ? "Не поддерживается на Home" : Risk switch
     {
         RiskLevel.Safe => "Безопасно",
         RiskLevel.Advanced => "Продвинутый",
@@ -88,7 +92,7 @@ public class TweakViewModel : ObservableObject
         _ => "Безопасно"
     };
 
-    public string RiskColorHex => Risk switch
+    public string RiskColorHex => IsUnsupportedOnHome ? "#F59E0B" : Risk switch
     {
         RiskLevel.Safe => "#10B981",
         RiskLevel.Advanced => "#FBBF24",
@@ -96,13 +100,14 @@ public class TweakViewModel : ObservableObject
         _ => "#10B981"
     };
 
-    public TweakViewModel(ITweak tweak, Func<Task>? revertAction = null, Func<TransactionRecord?>? snapshotFunc = null, bool isFeatured = false, RiskLevel risk = RiskLevel.Safe)
+    public TweakViewModel(ITweak tweak, Func<Task>? revertAction = null, Func<TransactionRecord?>? snapshotFunc = null, bool isFeatured = false, RiskLevel risk = RiskLevel.Safe, bool unsupportedOnHome = false)
     {
         _tweak = tweak;
         _revertAction = revertAction;
         _snapshotFunc = snapshotFunc;
         IsFeatured = isFeatured;
         Risk = risk;
+        UnsupportedOnHome = unsupportedOnHome;
 
         RefreshState();
     }
@@ -121,6 +126,18 @@ public class TweakViewModel : ObservableObject
         }
     }
 
+    public bool CheckAppliedNow()
+    {
+        try
+        {
+            return _tweak.IsApplied();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public void ResetPending()
     {
         TargetState = CurrentState;
@@ -129,6 +146,11 @@ public class TweakViewModel : ObservableObject
     public async Task<TransactionRecord?> CommitChangeWithTransactionAsync()
     {
         if (!HasPendingChange) return null;
+        if (!IsAvailable && TargetState)
+        {
+            ResetPending();
+            return null;
+        }
 
         TransactionRecord? record = null;
         try

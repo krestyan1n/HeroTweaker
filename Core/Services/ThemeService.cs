@@ -104,6 +104,10 @@ public static class ThemeService
         }
     };
 
+    private static ThemeModel _currentTheme = Themes[0];
+
+    public static ThemeModel CurrentTheme => _currentTheme;
+
     public static List<ThemeModel> GetThemes()
     {
         foreach (var t in Themes) t.AccentBrush = new SolidColorBrush(t.AccentColor);
@@ -113,6 +117,7 @@ public static class ThemeService
     public static void ApplyTheme(string themeId)
     {
         var theme = Themes.FirstOrDefault(t => t.Id.Equals(themeId, StringComparison.OrdinalIgnoreCase)) ?? Themes[0];
+        _currentTheme = theme;
 
         if (Application.Current != null)
         {

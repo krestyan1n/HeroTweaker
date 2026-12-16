@@ -75,5 +75,37 @@ Compress-Archive -Path (Join-Path $publishDirectory '*') -DestinationPath $archi
 $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath $hashPath -Value "$hash  HeroTweaker-win-x64.zip" -Encoding ascii
 
+$resolvedVersion = $Version
+if ([string]::IsNullOrWhiteSpace($resolvedVersion)) {
+    [xml]$projectXml = Get-Content -LiteralPath $projectFile -Raw -Encoding UTF8
+    $versionProperty = $projectXml.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1
+    if ($null -ne $versionProperty) { $resolvedVersion = [string]$versionProperty.Version }
+}
+if ([string]::IsNullOrWhiteSpace($resolvedVersion)) { $resolvedVersion = '0.0.0' }
+$versionTag = if ($resolvedVersion.StartsWith('v')) { $resolvedVersion } else { "v$resolvedVersion" }
+
+$manifestPath = Join-Path $artifactRoot 'HeroTweaker-update-manifest.json'
+if (Test-Path -LiteralPath $manifestPath) { Remove-Item -LiteralPath $manifestPath -Force }
+$publishRoot = (Resolve-Path -LiteralPath $publishDirectory).Path.TrimEnd([char[]]@('\','/'))
+$fileEntries = @(Get-ChildItem -LiteralPath $publishDirectory -Recurse -File | ForEach-Object {
+    $relative = $_.FullName.Substring($publishRoot.Length).TrimStart([char[]]@('\','/')).Replace('\','/')
+    [pscustomobject]@{
+        path = $relative
+        sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+} | Sort-Object path)
+$manifest = [ordered]@{
+    version = $versionTag
+    archive = 'HeroTweaker-win-x64.zip'
+    archiveSha256 = $hash
+    files = $fileEntries
+}
+$manifestJson = $manifest | ConvertTo-Json -Depth 5
+[IO.File]::WriteAllText($manifestPath, $manifestJson, [Text.UTF8Encoding]::new($false))
+$manifestHash = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -LiteralPath "$manifestPath.sha256" -Value "$manifestHash  HeroTweaker-update-manifest.json" -Encoding ascii
+
 Write-Host "Release package: $archivePath"
 Write-Host "SHA-256: $hash"
+Write-Host "Update manifest: $manifestPath"
+Write-Host "Manifest SHA-256: $manifestHash"

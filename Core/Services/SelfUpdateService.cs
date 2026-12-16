@@ -6,9 +6,11 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Text.Json;
 
 namespace HeroTweaker.Core.Services;
 
@@ -52,16 +54,27 @@ public static class SelfUpdateService
 
             $InstallDirectory = [IO.Path]::GetFullPath($InstallDirectory)
             $StageDirectory = [IO.Path]::GetFullPath($StageDirectory)
-            $newFiles = @((Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json).files)
-            if ($newFiles.Count -eq 0 -or -not ($newFiles -contains $ExecutableName)) { throw 'Update package manifest is incomplete.' }
-            foreach ($file in $newFiles) { Assert-SafeRelativePath ([string]$file) }
+            $newEntries = @((Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json).files)
+            if ($newEntries.Count -eq 0) { throw 'Update package manifest is incomplete.' }
+            $newFiles = @($newEntries | ForEach-Object { [string]$_.path })
+            if (-not ($newFiles -contains $ExecutableName)) { throw 'Update package manifest is incomplete.' }
+            foreach ($entry in $newEntries) {
+                $entryPath = [string]$entry.path
+                Assert-SafeRelativePath $entryPath
+                $entryHash = ([string]$entry.sha256).ToLowerInvariant()
+                if ($entryHash -notmatch '^[0-9a-f]{64}$') { throw "Invalid hash in update manifest: $entryPath" }
+            }
 
             $installedManifest = Join-Path $DataDirectory 'installed-files.json'
             $oldSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             [void]$oldSet.Add($ExecutableName)
             if (Test-Path -LiteralPath $installedManifest) {
                 $oldFiles = @((Get-Content -LiteralPath $installedManifest -Raw -Encoding UTF8 | ConvertFrom-Json).files)
-                foreach ($file in $oldFiles) { Assert-SafeRelativePath ([string]$file); [void]$oldSet.Add([string]$file) }
+                foreach ($oldEntry in $oldFiles) {
+                    $oldPath = if ($oldEntry -is [string]) { [string]$oldEntry } else { [string]$oldEntry.path }
+                    Assert-SafeRelativePath $oldPath
+                    [void]$oldSet.Add($oldPath)
+                }
                 Copy-Item -LiteralPath $installedManifest -Destination (Join-Path $BackupDirectory 'installed-files.json') -Force
             }
             $installRoot = $InstallDirectory.TrimEnd([char[]]@('\','/'))
@@ -90,10 +103,13 @@ public static class SelfUpdateService
             }
 
             try {
-                foreach ($file in $newFiles) {
-                    $source = Join-Path $StageDirectory ([string]$file)
+                foreach ($entry in $newEntries) {
+                    $file = [string]$entry.path
+                    $source = Join-Path $StageDirectory $file
                     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing staged file: $file" }
-                    $destination = Join-Path $InstallDirectory ([string]$file)
+                    $actualHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if ($actualHash -ne ([string]$entry.sha256).ToLowerInvariant()) { throw "Hash mismatch for staged file: $file" }
+                    $destination = Join-Path $InstallDirectory $file
                     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
                     Copy-Item -LiteralPath $source -Destination $destination -Force
                 }
@@ -106,7 +122,7 @@ public static class SelfUpdateService
                 }
 
                 $manifestTemp = "$installedManifest.tmp"
-                [IO.File]::WriteAllText($manifestTemp, (ConvertTo-Json -InputObject @{ files = @($newFiles) } -Depth 4), [Text.UTF8Encoding]::new($false))
+                [IO.File]::WriteAllText($manifestTemp, (ConvertTo-Json -InputObject @{ files = @($newEntries) } -Depth 5), [Text.UTF8Encoding]::new($false))
                 Move-Item -LiteralPath $manifestTemp -Destination $installedManifest -Force
                 $appPath = Join-Path $InstallDirectory $ExecutableName
                 if (-not (Test-Path -LiteralPath $appPath -PathType Leaf)) { throw 'Updated executable is missing.' }
@@ -160,6 +176,27 @@ public static class SelfUpdateService
             !assetUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
             !assetUri.AbsolutePath.StartsWith("/krestyan1n/HeroTweaker/releases/download/", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Адрес пакета не прошёл проверку.");
+
+        Dictionary<string, string>? expectedFileHashes = null;
+        if (!string.IsNullOrWhiteSpace(update.ManifestUrl))
+        {
+            if (!Uri.TryCreate(update.ManifestUrl, UriKind.Absolute, out var manifestUri) || manifestUri.Scheme != Uri.UriSchemeHttps ||
+                !manifestUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
+                !manifestUri.AbsolutePath.StartsWith("/krestyan1n/HeroTweaker/releases/download/", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Адрес манифеста обновления не прошёл проверку.");
+            if (!Regex.IsMatch(update.ManifestSha256 ?? string.Empty, "^[a-fA-F0-9]{64}$"))
+                throw new InvalidDataException("Для манифеста обновления не указан корректный SHA-256.");
+
+            var manifestBytes = await HttpClient.GetByteArrayAsync(update.ManifestUrl, cancellationToken);
+            if (manifestBytes.Length == 0 || manifestBytes.Length > 1024 * 1024)
+                throw new InvalidDataException("Манифест обновления имеет недопустимый размер.");
+            if (update.ManifestSize > 0 && manifestBytes.Length != update.ManifestSize)
+                throw new InvalidDataException("Размер манифеста обновления не совпадает с метаданными релиза.");
+            var actualManifestHash = Convert.ToHexString(await SHA256.HashDataAsync(new MemoryStream(manifestBytes), cancellationToken));
+            if (!actualManifestHash.Equals(update.ManifestSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("SHA-256 манифеста обновления не совпадает с digest GitHub Releases.");
+            expectedFileHashes = ParseManifest(manifestBytes, update);
+        }
 
         var executablePath = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
@@ -219,7 +256,34 @@ public static class SelfUpdateService
             var files = ValidateArchive(archivePath, executableName);
             Directory.CreateDirectory(stageDirectory);
             ZipFile.ExtractToDirectory(archivePath, stageDirectory, overwriteFiles: false);
-            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(new PackageManifest(files), new JsonSerializerOptions { WriteIndented = true }), cancellationToken);
+
+            if (expectedFileHashes != null)
+            {
+                var extractedFiles = Directory.GetFiles(stageDirectory, "*", SearchOption.AllDirectories)
+                    .Select(file => Path.GetRelativePath(stageDirectory, file))
+                    .ToArray();
+                if (extractedFiles.Length != expectedFileHashes.Count)
+                    throw new InvalidDataException("Количество файлов в архиве не совпадает с манифестом обновления.");
+                foreach (var relative in extractedFiles)
+                {
+                    if (!expectedFileHashes.TryGetValue(relative, out var expectedHash))
+                        throw new InvalidDataException($"Файл {relative} отсутствует в манифесте обновления.");
+                    await using var stream = File.OpenRead(Path.Combine(stageDirectory, relative));
+                    var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
+                    if (!actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException($"SHA-256 файла {relative} не совпадает с манифестом обновления.");
+                }
+            }
+
+            var manifestEntries = new List<PackageFileManifest>();
+            foreach (var relative in files)
+            {
+                await using var stream = File.OpenRead(Path.Combine(stageDirectory, relative));
+                var hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken)).ToLowerInvariant();
+                manifestEntries.Add(new PackageFileManifest(relative.Replace('\\', '/'), hash));
+            }
+            var packageManifest = new PackageManifest(manifestEntries.OrderBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase).ToArray());
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(packageManifest, new JsonSerializerOptions { WriteIndented = true }), cancellationToken);
             progress?.Report(90);
 
             Directory.CreateDirectory(Path.GetDirectoryName(GetApplyScriptPath())!);
@@ -323,7 +387,51 @@ public static class SelfUpdateService
         catch { return null; }
     }
 
+    private static Dictionary<string, string> ParseManifest(byte[] manifestBytes, UpdateCheckResult update)
+    {
+        string text;
+        using (var reader = new StreamReader(new MemoryStream(manifestBytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
+            text = reader.ReadToEnd();
+        using var doc = JsonDocument.Parse(text);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException("Манифест обновления повреждён.");
+
+        var manifestVersion = root.TryGetProperty("version", out var versionElement) ? versionElement.GetString() ?? string.Empty : string.Empty;
+        if (!string.IsNullOrWhiteSpace(manifestVersion) && !string.Equals(manifestVersion, update.LatestTag, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Манифест обновления относится к другой версии.");
+
+        var archiveSha = root.TryGetProperty("archiveSha256", out var archiveElement) ? archiveElement.GetString() ?? string.Empty : string.Empty;
+        if (!Regex.IsMatch(archiveSha, "^[a-fA-F0-9]{64}$"))
+            throw new InvalidDataException("В манифесте обновления отсутствует корректный SHA-256 архива.");
+        if (!archiveSha.Equals(update.PackageSha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Архив не соответствует хэшу из манифеста обновления.");
+
+        if (!root.TryGetProperty("files", out var filesElement) || filesElement.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("В манифесте обновления нет списка файлов.");
+
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in filesElement.EnumerateArray())
+        {
+            var path = entry.TryGetProperty("path", out var pathElement) ? pathElement.GetString() ?? string.Empty : string.Empty;
+            var hash = entry.TryGetProperty("sha256", out var hashElement) ? hashElement.GetString() ?? string.Empty : string.Empty;
+            var normalized = path.Replace('\\', '/');
+            if (string.IsNullOrWhiteSpace(normalized) || normalized.StartsWith('/') || Path.IsPathRooted(normalized) || normalized.Contains(':') ||
+                normalized.Split('/').Any(segment => segment is ".." or "." or ""))
+                throw new InvalidDataException("Манифест обновления содержит небезопасный путь файла.");
+            if (!Regex.IsMatch(hash, "^[a-fA-F0-9]{64}$"))
+                throw new InvalidDataException($"В манифесте обновления некорректный SHA-256 для файла {normalized}.");
+            var key = normalized.Replace('/', Path.DirectorySeparatorChar);
+            if (!map.TryAdd(key, hash))
+                throw new InvalidDataException("Манифест обновления содержит повторяющиеся пути.");
+        }
+        if (map.Count == 0)
+            throw new InvalidDataException("Манифест обновления пуст.");
+        return map;
+    }
+
     private static string SanitizeTag(string tag) => string.Concat(tag.Select(character => char.IsLetterOrDigit(character) || character is '.' or '-' ? character : '_'));
 
-    private sealed record PackageManifest(string[] Files);
+    private sealed record PackageFileManifest(string Path, string Sha256);
+    private sealed record PackageManifest(PackageFileManifest[] Files);
 }

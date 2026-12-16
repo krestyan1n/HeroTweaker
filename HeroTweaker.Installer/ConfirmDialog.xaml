@@ -16,8 +16,8 @@
             <GradientStop Color="#36D6C4" Offset="1" />
         </LinearGradientBrush>
         <LinearGradientBrush x:Key="DialogCardGradientBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#F0162437" Offset="0" />
-            <GradientStop Color="#F00D141F" Offset="1" />
+            <GradientStop Color="#E6162437" Offset="0" />
+            <GradientStop Color="#D90D141F" Offset="1" />
         </LinearGradientBrush>
 
         <Style x:Key="DialogSecondaryButton" TargetType="Button">
@@ -116,7 +116,7 @@
     </Window.Resources>
 
     <Border Margin="14" CornerRadius="20" Background="{StaticResource DialogCardGradientBrush}"
-            BorderBrush="#5538BDF8" BorderThickness="1">
+            BorderBrush="#6638BDF8" BorderThickness="1">
         <Border.Effect>
             <DropShadowEffect Color="Black" BlurRadius="30" ShadowDepth="10" Opacity="0.55" />
         </Border.Effect>

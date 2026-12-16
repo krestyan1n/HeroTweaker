@@ -26,6 +26,7 @@ const navGroups = [
     { id: 'Автозагрузка', name: 'Автозагрузка', icon: Activity },
     { id: 'Драйверы', name: 'Драйверы', icon: MonitorCog },
     { id: 'Обновления', name: 'Обновления', icon: ArrowDownRight },
+    { id: 'Профили', name: 'Профили и защита', icon: Layers3 },
   ]},
   { label: 'Инструменты', items: [
     { id: 'Бенчмарк', name: 'Бенчмарк', icon: AudioWaveform },
@@ -37,7 +38,7 @@ const navGroups = [
 ]
 
 const fallback = {
-  version: '0.9.5.2', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
+  version: '0.9.6', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
   cpu: null, ram: null, ramDetails: '—', cpuName: 'Определяется…', osName: 'Windows', osBuild: '',
   threads: 0, totalRam: 'RAM —', osArchitecture: '—',
   systemManufacturer: 'Производитель не определён', systemModel: 'Модель не определена',
@@ -66,6 +67,8 @@ function useDesktopBridge() {
       if (e.data?.type === 'snapshot') setState(s => ({ ...s, ...e.data.payload }))
       if (e.data?.type === 'patch') setState(s => ({ ...s, ...e.data.payload }))
       if (e.data?.type === 'diskProgress') setState(s => ({ ...s, disk: { ...s.disk, ...e.data.payload.disk } }))
+      if (e.data?.type === 'applyProgress') setState(s => ({ ...s, ...e.data.payload }))
+      if (e.data?.type === 'driversPatch' && e.data.payload?.drivers) setState(s => ({ ...s, drivers: { ...(s.drivers || {}), ...e.data.payload.drivers } }))
       if (e.data?.type === 'toast') setState(s => ({ ...s, toast: { id: e.data.id, message: e.data.message, kind: e.data.kind || 'info', duration: e.data.duration || 5000 } }))
     }
     host.addEventListener('message', onMessage)
@@ -205,6 +208,7 @@ function App() {
                       : active === 'Автозагрузка' ? <StartupModule data={data}/>
                         : active === 'Драйверы' ? <DriversModule data={data}/>
                           : active === 'Developer' ? <DeveloperModule data={data}/>
+                            : active === 'Профили' ? <ProfilesModule data={data}/>
                             : active === 'Настройки' ? <SettingsModule data={data}/>
                               : active === 'Починка' ? <RepairModule data={data}/>
                                 : active === 'Экспериментальное' ? <ExperimentalModule data={data}/>
@@ -250,7 +254,26 @@ function App() {
         <div className="inspector-bottom"><ShieldCheck size={16}/><span>Действия выполняются локально</span></div>
       </aside>
     </div>
+    <TweakApplyBar apply={data.tweakApply}/>
     {toast && <div className={`toast toast-${toast.kind} ${toast.leaving ? 'toast-leaving' : ''}`} role="status"><Info size={16}/><span>{toast.message}</span><button onClick={() => { const id = toast.id; setToast(current => ({ ...current, leaving: true })); setTimeout(() => setToast(current => current?.id === id ? null : current), 240) }}><X size={16}/></button></div>}
+  </div>
+}
+
+function TweakApplyBar({ apply }) {
+  if (!apply?.active && !apply?.status) return null
+  const running = !!apply.active && (apply.tone || 'running') === 'running'
+  const tone = apply.tone || 'running'
+  const pct = Math.max(0, Math.min(100, Number(apply.progress || 0)))
+  const total = Number(apply.total || 0)
+  const done = Number(apply.done || 0)
+  return <div className={`apply-bar apply-bar-${tone}`} role="status" aria-live="polite">
+    <div className="apply-bar-head">
+      <div className="apply-bar-title"><Wrench size={15}/><span>{apply.status || 'Применение изменений…'}</span></div>
+      <div className="apply-bar-meta">{total > 0 && <span className="apply-bar-count">{done} / {total}</span>}<b>{Math.round(pct)}%</b></div>
+    </div>
+    <div className={`apply-bar-track ${running ? 'apply-bar-track-running' : ''}`}>
+      <i className="apply-bar-fill" style={{ width: `${pct}%` }}/>
+    </div>
   </div>
 }
 
@@ -482,9 +505,22 @@ function ExperimentalModule({ data }) {
 
 function TweakModule({ active, data }) {
   const tweaks = data.tweaks || []
+  const riskClass = item => item.unsupportedOnHome ? 'unsupported' : item.risk === 'Опасно' ? 'high' : item.risk === 'Продвинутый' ? 'medium' : 'low'
   return <div className="module-workspace tweak-workspace">
-    <div className="tweak-toolbar"><div><div className="panel-kicker">Параметры Windows</div><div className="tweak-count">{tweaks.length} параметров в разделе <b>«{active}»</b></div></div><div className="tweak-tools"><label className="tweak-search"><Search size={16}/><input placeholder="Поиск по параметрам" value={data.searchText || ''} onChange={e => send('tweakSearch', { value: e.target.value })}/></label>{data.hasPendingChanges && <><button className="action-secondary" onClick={() => send('tweakAction', { command: 'discard' })}>Отменить</button><button className="action-primary" disabled={data.isGlobalBusy} onClick={() => send('tweakAction', { command: 'apply' })}>Применить · {data.pendingCount}</button></>}</div></div>
-    <div className="tweak-list">{tweaks.length ? tweaks.map(item => <article className={`tweak-row ${item.hasPending ? 'tweak-pending' : ''}`} key={item.id}><div className="tweak-main"><div className="tweak-icon"><Wrench size={16}/></div><div className="tweak-copy"><div className="tweak-title"><h2>{item.name}</h2><span className={`risk-tag risk-${item.risk === 'Опасно' ? 'high' : item.risk === 'Продвинутый' ? 'medium' : 'low'}`}>{item.risk}</span>{item.reboot && item.reboot !== 'Мгновенно' && <span className="reboot-tag">Перезапуск: {item.reboot}</span>}</div><p>{item.description}</p>{item.expanded && <div className="tweak-details">{item.userWhy && <p><b>Зачем:</b> {item.userWhy}</p>}{item.technicalDetails && <p><b>Технически:</b> {item.technicalDetails}</p>}</div>}</div><label className="toggle-control"><input type="checkbox" checked={item.targetState} disabled={data.isGlobalBusy} onChange={e => send('tweakTarget', { id: item.id, value: e.target.checked })}/><i/></label></div><div className="tweak-meta"><span className={item.currentState ? 'state-active' : ''}>{item.hasPending ? 'Ожидает применения' : item.currentState ? 'Включено' : 'Выключено'}</span><button onClick={() => send('tweakExpand', { id: item.id })}>{item.expanded ? 'Скрыть детали' : 'Технические детали'}<ChevronDown size={14}/></button></div></article>) : <div className="panel empty-inline tweak-empty"><Wrench size={18}/>{data.searchText ? 'Совпадений нет' : `Для раздела «${active}» твики не найдены`}</div>}</div>
+    <section className="panel tweak-header">
+      <div className="section-head tweak-toolbar">
+        <div>
+          <div className="panel-kicker"><Wrench size={16}/>Параметры Windows</div>
+          <h2 className="tweak-count">{tweaks.length} параметров в разделе <b>«{active}»</b></h2>
+          <p className="soft-note">Переключатели формируют список изменений. Системные настройки меняются только после нажатия «Применить».{data.isWindowsHome && ' Установлена Windows Home: твики с меткой «Не поддерживается на Home» недоступны.'}</p>
+        </div>
+        <div className="tweak-tools">
+          <label className="tweak-search"><Search size={16}/><input placeholder="Поиск по параметрам" value={data.searchText || ''} onChange={e => send('tweakSearch', { value: e.target.value })}/></label>
+          {data.hasPendingChanges && <><button className="action-secondary" onClick={() => send('tweakAction', { command: 'discard' })}>Отменить</button><button className="action-primary" disabled={data.isGlobalBusy} onClick={() => send('tweakAction', { command: 'apply' })}><ShieldCheck size={16}/>Применить · {data.pendingCount}</button></>}
+        </div>
+      </div>
+    </section>
+    <div className="tweak-list">{tweaks.length ? tweaks.map(item => <article className={`panel tweak-row ${item.hasPending ? 'tweak-pending' : ''} ${item.unsupportedOnHome ? 'tweak-unsupported' : ''}`} key={item.id}><div className="tweak-main"><div className="tweak-icon"><Wrench size={16}/></div><div className="tweak-copy"><div className="tweak-title"><h3>{item.name}</h3><span className={`risk-tag risk-${riskClass(item)}`}>{item.unsupportedOnHome ? 'Не поддерживается на Home' : item.risk}</span>{item.reboot && item.reboot !== 'Мгновенно' && <span className="reboot-tag">Перезапуск: {item.reboot}</span>}</div><p>{item.description}</p>{item.expanded && <div className="tweak-details">{item.userWhy && <p><b>Зачем:</b> {item.userWhy}</p>}{item.technicalDetails && <p><b>Технически:</b> {item.technicalDetails}</p>}</div>}</div><label className="toggle-control" title={item.unsupportedOnHome ? 'Твик не поддерживается в Windows Home' : undefined}><input type="checkbox" checked={item.targetState} disabled={data.isGlobalBusy || item.unsupportedOnHome} onChange={e => send('tweakTarget', { id: item.id, value: e.target.checked })}/><i/></label></div><div className="tweak-meta"><span className={item.currentState ? 'state-active' : ''}>{item.unsupportedOnHome ? 'Недоступно в Windows Home' : item.hasPending ? 'Ожидает применения' : item.currentState ? 'Включено' : 'Выключено'}</span><button onClick={() => send('tweakExpand', { id: item.id })}>{item.expanded ? 'Скрыть детали' : 'Технические детали'}<ChevronDown size={14}/></button></div></article>) : <div className="panel empty-inline tweak-empty"><Wrench size={18}/>{data.searchText ? 'Совпадений нет' : `Для раздела «${active}» твики не найдены`}</div>}</div>
     <div className="workspace-note"><ShieldCheck size={16}/>Переключатели сначала формируют список изменений. Системные настройки меняются только после нажатия «Применить».</div>
   </div>
 }
@@ -603,15 +639,35 @@ function StartupModule({ data }) {
 
 function DriversModule({ data }) {
   const drivers = data.drivers || { logs: [] }
+  const updates = drivers.updates || []
+  const selectedCount = drivers.selectedCount ?? updates.filter(item => item.isSelected).length
+  const selectedSize = updates.filter(item => item.isSelected).reduce((sum, item) => sum + (item.sizeBytes || 0), 0)
+  const formatBytes = bytes => bytes <= 0 ? '' : bytes >= 1024 * 1024 * 1024 ? `${(bytes / 1024 / 1024 / 1024).toFixed(1)} ГБ` : bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} МБ` : `${Math.max(1, Math.round(bytes / 1024))} КБ`
   const commands = [
     ['driverSearch', 'Поиск в Windows Update', Search], ['driverBackup', 'Экспорт драйверов', Download],
     ['driverRestore', 'Импорт из резервной копии', PackageCheck], ['installVCRuntimes', 'Visual C++ Runtime', PackageOpen],
     ['rescanPnp', 'Пересканировать устройства', RefreshCw], ['installDriverFolder', 'Установка из каталога', Store],
   ]
   return <div className="module-workspace service-workspace">
-    <section className="panel module-toolbar"><div><div className="panel-kicker">Драйверы · устройства и пакеты</div><h2>Обслуживание оборудования</h2><p className="soft-note">Обновления поступают через Windows Update. Резервные копии драйверов можно экспортировать и восстановить.</p></div><span className={`device-state ${drivers.isRunning ? 'device-busy' : ''}`}><i/>{drivers.isRunning ? 'Выполняется' : 'Готов'}</span></section>
+    <section className="panel module-toolbar"><div><div className="panel-kicker">Драйверы · устройства и пакеты</div><h2>Обслуживание оборудования</h2><p className="soft-note">Обновления поступают через Windows Update. Перед установкой автоматически создаётся точка восстановления и экспортируется резервная копия драйверов.</p></div><div className="driver-toolbar-side"><span className={`device-state ${drivers.isRunning ? 'device-busy' : ''}`}><i/>{drivers.isRunning ? 'Выполняется' : 'Готов'}</span>{drivers.isRunning && <div className="progress-track driver-progress-track"><i style={{ width: `${drivers.progress || 0}%` }}/></div>}</div></section>
     <div className="driver-command-grid">{commands.map(([command, label, Icon]) => <button className="panel driver-command" key={command} disabled={drivers.isRunning} onClick={() => send('moduleAction', { command })}><span><Icon size={16}/></span><b>{label}</b><ArrowRight size={16}/></button>)}</div>
-    {drivers.hasUpdates && <section className="panel update-driver-banner"><div><div className="panel-kicker">Обновления найдены</div><p>{drivers.status}</p></div><button className="action-primary" disabled={drivers.isRunning} onClick={() => send('moduleAction', { command: 'installDriverUpdates' })}><Download size={16}/>Установить</button></section>}
+    {drivers.isInstalling && <section className="panel driver-install-panel">
+      <div className="section-head"><div><div className="panel-kicker">Установка драйверов · {drivers.phase === 'downloading' ? 'загрузка' : drivers.phase === 'installing' ? 'установка' : 'подготовка'}</div><h2>{drivers.message || 'Выполняется установка…'}</h2></div><div className="driver-install-actions"><b className="driver-install-percent">{Math.round(drivers.progress || 0)}%</b><button className="action-danger" disabled={!drivers.canCancel} onClick={() => send('driverCancel')}><X size={16}/>Отменить установку</button></div></div>
+      <div className="progress-track driver-install-track"><i style={{ width: `${drivers.progress || 0}%` }}/></div>
+      <p className="soft-note">Отмена запрашивает остановку текущей операции Windows Update; уже установленные драйверы останутся в системе.</p>
+    </section>}
+    {drivers.rebootRequired && <section className="panel driver-reboot-banner"><div><div className="panel-kicker">Требуется перезагрузка</div><p>Драйверы установлены. Перезагрузите Windows, чтобы завершить установку.</p></div><RotateCcw size={18}/></section>}
+    {drivers.hasUpdates && <section className="panel update-driver-list">
+      <div className="section-head"><div><div className="panel-kicker">Обновления найдены</div><h2>{updates.length} драйверов · выбрано {selectedCount}{selectedSize > 0 ? ` · ${formatBytes(selectedSize)}` : ''}</h2><p className="soft-note">{drivers.status}</p></div><div className="driver-list-actions"><button className="action-secondary" disabled={drivers.isRunning} onClick={() => send('driverSelectAll', { value: true })}>Выбрать все</button><button className="action-secondary" disabled={drivers.isRunning} onClick={() => send('driverSelectAll', { value: false })}>Снять все</button><button className="action-primary" disabled={drivers.isRunning || selectedCount === 0} onClick={() => send('moduleAction', { command: 'installDriverUpdates' })}><Download size={16}/>Установить отмеченные · {selectedCount}</button></div></div>
+      <div className="driver-update-list">{updates.map(item => <article className={`driver-update-row driver-update-${item.statusKind || 'idle'}`} key={item.id}>
+        <label className="driver-update-check"><input type="checkbox" checked={!!item.isSelected} disabled={drivers.isRunning} onChange={event => send('driverTarget', { id: item.id, value: event.target.checked })}/></label>
+        <div className="driver-update-copy"><b>{item.title}</b>{item.description && <small>{item.description}</small>}
+          {(item.statusKind === 'downloading' || item.statusKind === 'installing') && <div className="progress-track driver-update-progress"><i style={{ width: `${item.progress || 0}%` }}/></div>}
+        </div>
+        <div className="driver-update-meta"><span className="driver-update-size">{item.size}</span><span className={`driver-update-status status-${item.statusKind || 'idle'}`}>{item.statusText || (item.isSelected ? 'Отмечен' : 'Пропущен')}</span></div>
+      </article>)}</div>
+    </section>}
+    {!drivers.hasUpdates && drivers.status && <section className="panel empty-inline update-driver-status"><Info size={16}/><span>{drivers.status}</span></section>}
     <section className="panel log-panel"><div className="section-head"><div><div className="panel-kicker">Журнал выполнения</div><h2>Операции с драйверами</h2></div><span className="quiet-count">{drivers.logs?.length || 0} событий</span></div><div className="module-log">{drivers.logs?.length ? drivers.logs.map((item, index) => <div className={`log-row log-${item.level?.toLowerCase()}`} key={`${item.time}-${index}`}><time>{item.time}</time><b>{item.prefix}</b><span>{item.message}</span></div>) : <div className="empty-workspace">Результаты команд будут отображаться здесь.</div>}</div></section>
   </div>
 }
@@ -629,11 +685,68 @@ function DeveloperModule({ data }) {
   </div>
 }
 
+function ProfilesModule({ data }) {
+  const profiles = data.profiles || { presets: [], customProfiles: [], drift: { drifted: [], sessions: [] } }
+  const drift = profiles.drift || { drifted: [], sessions: [] }
+  const drifted = drift.drifted || []
+  const sessions = drift.sessions || []
+  const [profileName, setProfileName] = useState('')
+  const [confirm, setConfirm] = useState(null)
+  const busy = !!data.isGlobalBusy
+  const confirmProfile = confirm
+  return <div className="module-workspace profiles-workspace">
+    <section className="panel profiles-intro">
+      <div className="panel-kicker"><Layers3 size={16}/>Профили и защита</div>
+      <h2>Готовые наборы настроек</h2>
+      <p className="soft-note">Пресет применяет выбранный набор твиков одним действием с подтверждением. Настройки интерфейса и экспериментальные параметры в пресеты не входят.</p>
+    </section>
+    <div className="preset-grid">{profiles.presets?.map(preset => <article className="panel preset-card" key={preset.id}>
+      <div className="preset-card-copy"><div className="panel-kicker">Пресет</div><h3>{preset.name}</h3><p>{preset.description}</p></div>
+      <div className="preset-tags">{(preset.categories || []).map(category => <span key={category}>{category}</span>)}</div>
+      <div className="preset-card-foot"><span className="quiet-count">{preset.tweakCount} твиков</span><button className="action-primary" disabled={busy} onClick={() => setConfirm({ kind: 'preset', id: preset.id, name: preset.name, description: preset.description, tweakCount: preset.tweakCount, categories: preset.categories || [], tweaks: preset.tweaks || [] })}>Применить<ArrowRight size={16}/></button></div>
+    </article>)}</div>
+
+    <section className="panel custom-profiles-panel">
+      <div className="section-head"><div><div className="panel-kicker">Пользовательские профили</div><h2>Свои наборы твиков</h2><p className="soft-note">Сохраняет текущие включённые твики. Такой профиль можно применить одним действием позже.</p></div><span className="quiet-count">Включено твиков: {profiles.enabledCount || 0}</span></div>
+      <div className="profile-save-row">
+        <label className="module-search"><Layers3 size={16}/><input value={profileName} maxLength={60} placeholder="Название профиля" onChange={event => setProfileName(event.target.value)}/></label>
+        <button className="action-primary" disabled={busy || !profileName.trim()} onClick={() => { const name = profileName; setProfileName(''); send('profileSaveCurrent', { name }) }}><Plus size={16}/>Сохранить текущие</button>
+      </div>
+      <div className="custom-profile-list">{profiles.customProfiles?.length ? profiles.customProfiles.map(profile => <article className="custom-profile-row" key={profile.id}>
+        <div className="custom-profile-copy"><b>{profile.name}</b><small>{profile.tweakCount} твиков · создан {profile.createdAt}</small>{profile.tweakNames?.length ? <small className="custom-profile-names">{profile.tweakNames.slice(0, 6).join(', ')}{profile.tweakNames.length > 6 ? '…' : ''}</small> : null}</div>
+        <div className="custom-profile-actions"><button className="action-secondary" disabled={busy} onClick={() => setConfirm({ kind: 'custom', id: profile.id, name: profile.name, tweakCount: profile.tweakCount, tweaks: profile.tweakNames || [] })}>Применить</button><button className="action-danger" disabled={busy} title="Удалить профиль" onClick={() => send('profileDelete', { id: profile.id })}><Trash2 size={16}/></button></div>
+      </article>) : <div className="empty-inline">Пользовательские профили не сохранены.</div>}</div>
+    </section>
+
+    <section className="panel settings-transfer-panel">
+      <div className="section-head"><div><div className="panel-kicker">Экспорт и импорт</div><h2>Перенос настроек</h2><p className="soft-note">Сохраняет список включённых твиков в JSON-файл и применяет его на другой установке HeroTweaker. Недоступные на редакции и неизвестные твики при импорте пропускаются.</p></div></div>
+      <div className="module-actions"><button className="action-secondary" disabled={busy} onClick={() => send('settingsExport')}><Download size={16}/>Экспортировать настройки</button><button className="action-secondary" disabled={busy} onClick={() => send('settingsImport')}><PackageOpen size={16}/>Импортировать настройки</button></div>
+    </section>
+
+    <section className="panel drift-panel">
+      <div className="section-head"><div><div className="panel-kicker">Защита от сброса после обновлений</div><h2>Дрейф настроек</h2><p className="soft-note">Фоновая проверка раз в 5 минут следит, не сбросила ли Windows ранее включённые твики. При обнаружении нажми «Вернуть мои настройки».</p></div><div className="module-actions"><button className="action-secondary" disabled={busy || drift.isChecking} onClick={() => send('checkDrift')}><RefreshCw size={16}/>{drift.isChecking ? 'Проверяю…' : 'Проверить сейчас'}</button><button className="action-primary" disabled={busy || drift.isRestoring || !drifted.length} onClick={() => send('restoreDrift')}><RotateCcw size={16}/>{drift.isRestoring ? 'Восстанавливаю…' : 'Вернуть мои настройки'}</button></div></div>
+      <div className="drift-summary"><span>{drift.lastCheck || 'Проверка ещё не выполнялась.'}</span><span>В защите: {drift.baselineCount || 0}</span><span className={drifted.length ? 'drift-alert' : 'drift-ok'}>{drifted.length ? `Сброшено: ${drifted.length}` : 'Сбросов не обнаружено'}</span></div>
+      {drifted.length > 0 && <div className="drift-list">{drifted.map(item => <div className="drift-row" key={item.id}><b>{item.name}</b><small>{item.category}</small></div>)}</div>}
+      <div className="drift-sessions"><div className="panel-kicker">История сессий</div>{sessions.length ? <div className="drift-session-list">{sessions.map(session => <div className="drift-session-row" key={session.id}><div className="drift-session-head"><time>{session.time}</time><b>{session.status}</b><span>найдено: {session.foundCount} · восстановлено: {session.restoredCount}</span></div>{session.tweakNames?.length ? <small>{session.tweakNames.join(', ')}</small> : null}</div>)}</div> : <div className="empty-inline">Сессий проверки ещё не было.</div>}</div>
+    </section>
+
+    {confirmProfile && <div className="repair-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setConfirm(null) }}><section className="repair-modal" role="dialog" aria-modal="true">
+      <div className="panel-kicker">{confirmProfile.kind === 'preset' ? 'Подтверждение пресета' : 'Подтверждение профиля'}</div>
+      <h2>{confirmProfile.name}</h2>
+      {confirmProfile.description && <p>{confirmProfile.description}</p>}
+      <div className="preset-confirm-meta">Твиков: <b>{confirmProfile.tweakCount || 0}</b>{confirmProfile.categories?.length ? ` · разделы: ${confirmProfile.categories.join(', ')}` : ''}</div>
+      {confirmProfile.tweaks?.length ? <div className="preset-confirm-list">{confirmProfile.tweaks.map((name, index) => <span key={`${name}-${index}`}>{name}</span>)}</div> : null}
+      <div className="repair-modal-actions"><button className="action-secondary" onClick={() => setConfirm(null)}>Отмена</button><button className="action-primary" onClick={() => { const id = confirmProfile.id; setConfirm(null); send('profileApply', { id }) }}>Применить</button></div>
+    </section></div>}
+  </div>
+}
+
 function SettingsModule({ data }) {
   const settings = data.settings || { themes: [], history: [] }
   return <div className="module-workspace service-workspace settings-workspace">
     <section className="panel themes-panel"><div className="section-head"><div><div className="panel-kicker">Внешний вид</div><h2>Цветовой профиль</h2></div><span className="quiet-count">Сохраняется в текущем сеансе</span></div><div className="theme-options">{settings.themes?.map(theme => <button key={theme.id} className={`theme-option ${settings.selectedThemeId === theme.id ? 'theme-selected' : ''}`} onClick={() => send('themeSelect', { id: theme.id })}><i style={{ background: theme.color }}/><span><b>{theme.name}</b><small>{theme.description}</small></span>{settings.selectedThemeId === theme.id && <span className="theme-check">Активен</span>}</button>)}</div></section>
-    <section className="panel updates-panel"><div className="section-head"><div><div className="panel-kicker">Обновление программы</div><h2>Обновление HeroTweaker</h2></div><span className="version-chip">v{data.version}</span></div><div className="update-status">{settings.updateStatus || 'Состояние обновлений пока не проверено.'}</div>{settings.isUpdateInstalling && <div className="progress-track"><i style={{ width: `${settings.updateProgress || 0}%` }}/></div>}<div className="module-actions"><button className="action-secondary" disabled={settings.isUpdateChecking || settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'checkUpdates' })}><RefreshCw size={16}/>{settings.updateActionText || 'Проверить обновления'}</button>{settings.hasUpdateAvailable && <><button className="action-primary" disabled={!settings.canInstallUpdate} onClick={() => send('moduleAction', { command: 'installUpdate' })}><Download size={16}/>Скачать и установить</button><button className="action-secondary" onClick={() => send('moduleAction', { command: 'openRelease' })}>Открыть релиз</button></>}</div></section>
+    <section className="panel updates-panel"><div className="section-head"><div><div className="panel-kicker">Обновление программы</div><h2>Обновление HeroTweaker</h2></div><span className="version-chip">v{data.version}</span></div><div className="update-status">{settings.updateStatus || 'Состояние обновлений пока не проверено.'}</div>{settings.isUpdateInstalling && <div className="progress-track"><i style={{ width: `${settings.updateProgress || 0}%` }}/></div>}<div className="module-actions"><button className="action-secondary" disabled={settings.isUpdateChecking || settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'checkUpdates' })}><RefreshCw size={16}/>{settings.updateActionText || 'Проверить обновления'}</button>{settings.hasUpdateAvailable && <><button className="action-primary" disabled={!settings.canInstallUpdate} onClick={() => send('moduleAction', { command: 'installUpdate' })}><Download size={16}/>Скачать и установить</button><button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'skipUpdateVersion' })}>Пропустить версию</button><button className="action-secondary" onClick={() => send('moduleAction', { command: 'openRelease' })}>Открыть релиз</button></>}{settings.hasSkippedVersion && <button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'clearSkippedVersion' })}><RotateCcw size={16}/>Снять пропуск {settings.skippedVersion}</button>}</div>{settings.releaseNotes && <div className="update-changelog"><div className="panel-kicker">Changelog релиза</div><div className="update-changelog-body">{settings.releaseNotes}</div></div>}</section>
+    <section className="panel updates-panel previous-release-panel"><div className="section-head"><div><div className="panel-kicker">Канал «Предыдущая версия»</div><h2>Установка предыдущего релиза</h2></div></div><div className="update-status">{settings.previousVersionStatus || 'Предыдущая версия ещё не проверялась.'}</div><div className="module-actions"><button className="action-secondary" disabled={settings.isPreviousChecking || settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'checkPreviousRelease' })}><RefreshCw size={16}/>{settings.isPreviousChecking ? 'Проверяю…' : 'Проверить предыдущую версию'}</button>{settings.canInstallPrevious && <button className="action-primary" disabled={!settings.canInstallPrevious} onClick={() => send('moduleAction', { command: 'installPreviousVersion' })}><Download size={16}/>Установить {settings.previousVersionTag}</button>}</div>{settings.previousVersionNotes && <div className="update-changelog"><div className="panel-kicker">Changelog {settings.previousVersionTag}</div><div className="update-changelog-body">{settings.previousVersionNotes}</div></div>}</section>
     <section className="panel maintenance-panel"><div className="section-head"><div><div className="panel-kicker">Состояние и восстановление</div><h2>Обслуживание</h2></div><span className="quiet-count">DiskTree кэш · {settings.diskCache || '—'}</span></div><div className="maintenance-actions"><button className="action-secondary" onClick={() => send('moduleAction', { command: 'restorePoint' })}><ShieldCheck size={16}/>Создать точку восстановления</button><button className="action-secondary" onClick={() => send('moduleAction', { command: 'cleanDiskCache' })}><Trash2 size={16}/>Очистить кэш DiskTree</button></div></section>
     <section className="panel audit-panel"><div className="section-head"><div><div className="panel-kicker">Журнал изменений</div><h2>Транзакции конфигурации</h2></div><span className="quiet-count">{settings.history?.length || 0} записей</span></div><div className="audit-history">{settings.history?.map(item => <article className="history-row" key={item.id}><div className={`history-state ${item.isRolledBack ? '' : item.isApplied ? 'history-applied' : ''}`}/><div><b>{item.name}</b><small>{item.time} · {item.category} · {item.details}</small></div>{item.isApplied && !item.isRolledBack && <button className="text-action" disabled={data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'rollback', id: item.id })}>Откатить<ArrowRight size={16}/></button>}</article>)}{!settings.history?.length && <div className="empty-workspace">Здесь появятся применённые изменения и доступные операции отката.</div>}</div></section>
   </div>
