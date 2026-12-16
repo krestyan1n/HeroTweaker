@@ -73,6 +73,13 @@ $applicationPath = Join-Path $publishDirectory 'HeroTweaker.exe'
 if (-not (Test-Path -LiteralPath $applicationPath -PathType Leaf)) {
     throw "Published apphost was not created: $applicationPath"
 }
+$uiDirectory = Join-Path $publishDirectory 'ui-dist'
+$uiAlternativeDirectory = Join-Path $publishDirectory 'ui-v2'
+if (-not (Test-Path -LiteralPath (Join-Path $uiDirectory 'index.html') -PathType Leaf)) {
+    throw "Published Web UI was not found: $uiDirectory"
+}
+if (Test-Path -LiteralPath $uiAlternativeDirectory) { Remove-Item -LiteralPath $uiAlternativeDirectory -Recurse -Force }
+Copy-Item -LiteralPath $uiDirectory -Destination $uiAlternativeDirectory -Recurse -Force
 
 # Archive the directory contents at ZIP root so the updater can safely install a flat app folder.
 Compress-Archive -Path (Join-Path $publishDirectory '*') -DestinationPath $archivePath -CompressionLevel Optimal

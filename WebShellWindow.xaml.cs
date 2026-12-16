@@ -110,7 +110,15 @@ public partial class WebShellWindow : Window
         };
     }
 
-    private string UiDirectory => Path.Combine(AppContext.BaseDirectory, "ui-dist");
+    private string UiDirectory
+    {
+        get
+        {
+            var alternative = Path.Combine(AppContext.BaseDirectory, "ui-v2");
+            if (File.Exists(Path.Combine(alternative, "index.html"))) return alternative;
+            return Path.Combine(AppContext.BaseDirectory, "ui-dist");
+        }
+    }
 
     private async Task InitializeWebViewAsync()
     {
