@@ -472,6 +472,8 @@ namespace HeroTweaker.Installer
                     if (!existed) newlyCreatedShortcuts.Add(path);
                     _log.Info("Start Menu shortcut created: " + path);
                 }
+                if (request.CreateDesktopShortcut || request.CreateStartMenuShortcut)
+                    ShortcutIntegration.NotifyShellChanged();
 
                 Report(progress, 90, "Регистрация в системе", "Регистрация программы в Windows…", _log);
                 InstallationRegistration.Register(installDir, _metadata.DisplayVersion);

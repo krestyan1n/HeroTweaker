@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Threading;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
 using HeroTweaker.Core.Models;
 using Microsoft.Web.WebView2.Core;
 using HeroTweaker.ViewModels;
@@ -141,6 +142,11 @@ public partial class WebShellWindow : Window
         _webViewLoadFailed = false;
         _revealPending = false;
         BootstrapPanel.Visibility = Visibility.Visible;
+        BootstrapPanel.Opacity = 1;
+        BootstrapCard.Opacity = 0;
+        BootstrapCardTransform.Y = 10;
+        BootstrapPulseTransform.X = -132;
+        StartBootstrapAnimations();
         WebViewFailurePanel.Visibility = Visibility.Collapsed;
         AppWebView.Visibility = Visibility.Hidden;
         try
@@ -238,6 +244,7 @@ public partial class WebShellWindow : Window
         catch (Exception ex)
         {
             _bootstrapFallbackTimer?.Stop();
+            StopBootstrapAnimations();
             _webContentReady = false;
             _webViewLoadFailed = true;
             AppWebView.Visibility = Visibility.Collapsed;
@@ -268,6 +275,7 @@ public partial class WebShellWindow : Window
             if (_webContentReady) return;
             _webViewLoadFailed = true;
             _bootstrapFallbackTimer?.Stop();
+            StopBootstrapAnimations();
             AppWebView.Visibility = Visibility.Collapsed;
             BootstrapPanel.Visibility = Visibility.Collapsed;
             WebViewFailureMessage.Text = $"Не удалось загрузить интерфейс HeroTweaker (код WebView2: {e.WebErrorStatus}). Повтори запуск или проверь файлы ui-dist.";
@@ -381,10 +389,65 @@ public partial class WebShellWindow : Window
     private void RevealWebInterface()
     {
         _bootstrapFallbackTimer?.Stop();
-        if (!_webViewInitialized || _webViewLoadFailed) return;
+        if (!_webViewInitialized || _webViewLoadFailed || _webContentReady) return;
         _webContentReady = true;
-        AppWebView.Visibility = Visibility.Visible;
+        _ = RevealWebInterfaceAnimatedAsync();
+    }
+
+    private async Task RevealWebInterfaceAnimatedAsync()
+    {
+        try
+        {
+            StopBootstrapStoryboard("BootstrapProgressStoryboard");
+            StopBootstrapStoryboard("BootstrapEntranceStoryboard");
+            BeginBootstrapStoryboard("BootstrapExitStoryboard");
+            await Task.Delay(200);
+        }
+        catch { }
+        if (_webViewLoadFailed) return;
         BootstrapPanel.Visibility = Visibility.Collapsed;
+        BootstrapPanel.Opacity = 1;
+        BootstrapCard.Opacity = 1;
+        BootstrapCardTransform.Y = 0;
+        AppWebView.Visibility = Visibility.Visible;
+    }
+
+    private void StartBootstrapAnimations()
+    {
+        try
+        {
+            StopBootstrapAnimations();
+            BeginBootstrapStoryboard("BootstrapEntranceStoryboard");
+            BeginBootstrapStoryboard("BootstrapProgressStoryboard");
+        }
+        catch { }
+    }
+
+    private void StopBootstrapAnimations()
+    {
+        StopBootstrapStoryboard("BootstrapProgressStoryboard");
+        StopBootstrapStoryboard("BootstrapEntranceStoryboard");
+        StopBootstrapStoryboard("BootstrapExitStoryboard");
+    }
+
+    private void BeginBootstrapStoryboard(string key)
+    {
+        try
+        {
+            if (FindResource(key) is Storyboard storyboard)
+                storyboard.Begin(this, isControllable: true);
+        }
+        catch { }
+    }
+
+    private void StopBootstrapStoryboard(string key)
+    {
+        try
+        {
+            if (FindResource(key) is Storyboard storyboard)
+                storyboard.Stop(this);
+        }
+        catch { }
     }
 
     private async void RetryWebView_Click(object sender, RoutedEventArgs e) => await InitializeWebViewAsync();
@@ -1058,7 +1121,7 @@ public partial class WebShellWindow : Window
                 previousVersionTag = _viewModel.PreviousVersionTag,
                 previousVersionNotes = _viewModel.PreviousVersionNotes,
                 canInstallPrevious = _viewModel.CanInstallPreviousUpdate,
-                history = _viewModel.AuditHistory.Take(80).Select(item => new
+                history = _viewModel.AuditHistory.Select(item => new
                 {
                     id = item.Id,
                     time = item.Timestamp.ToLocalTime().ToString("dd.MM.yyyy HH:mm"),

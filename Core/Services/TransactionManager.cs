@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.ServiceProcess;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
@@ -19,8 +20,13 @@ public static class TransactionManager
         "HeroTweaker");
 
     private static readonly string HistoryFile = Path.Combine(StorageDir, "transactions.json");
+    private static readonly string LegacyHistoryFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "HeroEngineering", "HeroTweaker", "Audit", "history.json");
+    private static readonly string LegacyImportMarker = Path.Combine(StorageDir, "legacy-history-imported.txt");
     private static readonly List<TransactionRecord> _history = new();
     private static readonly object _lock = new();
+    private static readonly object _saveLock = new();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -31,6 +37,7 @@ public static class TransactionManager
     static TransactionManager()
     {
         LoadHistory();
+        ImportLegacyHistoryIfNeeded();
     }
 
     public static IReadOnlyList<TransactionRecord> GetHistory()
@@ -154,10 +161,6 @@ public static class TransactionManager
         lock (_lock)
         {
             _history.Insert(0, record);
-            if (_history.Count > 100)
-            {
-                _history.RemoveAt(_history.Count - 1);
-            }
         }
 
         await SaveHistoryAsync();
@@ -338,31 +341,250 @@ public static class TransactionManager
             {
                 if (File.Exists(HistoryFile))
                 {
-                    string json = File.ReadAllText(HistoryFile);
-                    var list = JsonSerializer.Deserialize<List<TransactionRecord>>(json, JsonOptions);
-                    if (list != null)
-                    {
-                        _history.Clear();
-                        _history.AddRange(list);
-                    }
+                    var list = ParseHistoryFile(HistoryFile);
+                    _history.Clear();
+                    _history.AddRange(list.OrderByDescending(item => item.Timestamp));
                 }
             }
-            catch { }
+            catch
+            {
+                try
+                {
+                    if (File.Exists(HistoryFile))
+                        File.Copy(HistoryFile, HistoryFile + ".unreadable.bak", overwrite: true);
+                }
+                catch { }
+            }
         }
     }
 
-    private static async Task SaveHistoryAsync()
+    private static void ImportLegacyHistoryIfNeeded()
     {
         try
         {
-            Directory.CreateDirectory(StorageDir);
-            string json;
+            if (!File.Exists(LegacyHistoryFile) || File.Exists(LegacyImportMarker)) return;
+            var legacyRecords = ParseHistoryFile(LegacyHistoryFile);
+            if (legacyRecords.Count == 0) return;
+
+            bool changed = false;
             lock (_lock)
             {
-                json = JsonSerializer.Serialize(_history, JsonOptions);
+                var knownIds = new HashSet<Guid>(_history.Select(item => item.Id));
+                foreach (var record in legacyRecords)
+                {
+                    if (knownIds.Add(record.Id))
+                    {
+                        _history.Add(record);
+                        changed = true;
+                    }
+                }
+                if (changed)
+                {
+                    _history.Sort((left, right) => right.Timestamp.CompareTo(left.Timestamp));
+                }
             }
-            await File.WriteAllTextAsync(HistoryFile, json);
+
+            if (changed && !SaveHistorySync()) return;
+            Directory.CreateDirectory(StorageDir);
+            File.WriteAllText(
+                LegacyImportMarker,
+                $"Imported {legacyRecords.Count} legacy entries from {LegacyHistoryFile} at {DateTime.UtcNow:O}",
+                new UTF8Encoding(false));
         }
         catch { }
+    }
+
+    private static List<TransactionRecord> ParseHistoryFile(string path)
+    {
+        var records = new List<TransactionRecord>();
+        string json = File.ReadAllText(path, Encoding.UTF8);
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Array) return records;
+
+        foreach (var element in document.RootElement.EnumerateArray())
+        {
+            if (element.ValueKind != JsonValueKind.Object) continue;
+            TransactionRecord? record = null;
+            try
+            {
+                record = JsonSerializer.Deserialize<TransactionRecord>(element.GetRawText(), JsonOptions);
+            }
+            catch { }
+
+            if (record == null)
+            {
+                try { record = ParseLegacyRecord(element); }
+                catch { }
+            }
+
+            if (record != null && record.Id != Guid.Empty)
+                records.Add(record);
+        }
+        return records;
+    }
+
+    private static TransactionRecord ParseLegacyRecord(JsonElement element)
+    {
+        var record = new TransactionRecord
+        {
+            Id = ReadGuid(element, "Id") ?? Guid.NewGuid(),
+            Timestamp = ReadDateTime(element, "Timestamp") ?? DateTime.UtcNow,
+            TweakId = ReadString(element, "TweakId"),
+            TweakName = ReadString(element, "TweakName"),
+            Category = ReadString(element, "Category"),
+            IsApplied = ReadBool(element, "IsApplied") ?? false,
+            IsRolledBack = ReadBool(element, "IsRolledBack") ?? false,
+            Details = ReadString(element, "Details")
+        };
+
+        if (element.TryGetProperty("Snapshots", out var snapshots) && snapshots.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var snapshotElement in snapshots.EnumerateArray())
+            {
+                if (snapshotElement.ValueKind != JsonValueKind.Object) continue;
+                try
+                {
+                    StateSnapshot? snapshot = null;
+                    if (snapshotElement.TryGetProperty("$type", out _))
+                    {
+                        snapshot = JsonSerializer.Deserialize<StateSnapshot>(snapshotElement.GetRawText(), JsonOptions);
+                    }
+                    snapshot ??= ParseLegacySnapshot(snapshotElement);
+                    if (snapshot != null) record.Snapshots.Add(snapshot);
+                }
+                catch { }
+            }
+        }
+        return record;
+    }
+
+    private static StateSnapshot? ParseLegacySnapshot(JsonElement element)
+    {
+        SnapshotType type = SnapshotType.Registry;
+        if (element.TryGetProperty("Type", out var typeElement))
+        {
+            if (typeElement.ValueKind == JsonValueKind.Number && typeElement.TryGetInt32(out var numericType))
+                type = (SnapshotType)numericType;
+            else if (typeElement.ValueKind == JsonValueKind.String &&
+                     Enum.TryParse(typeElement.GetString(), ignoreCase: true, out SnapshotType parsedType))
+                type = parsedType;
+        }
+
+        if (type == SnapshotType.Service)
+        {
+            string serviceName = ReadString(element, "ServiceName");
+            if (string.IsNullOrWhiteSpace(serviceName)) return null;
+
+            ServiceStartMode startType = ServiceStartMode.Manual;
+            string startTypeText = ReadString(element, "OriginalStartType");
+            if (!string.IsNullOrWhiteSpace(startTypeText))
+                Enum.TryParse(startTypeText, ignoreCase: true, out startType);
+            else if (element.TryGetProperty("OriginalStartMode", out var modeElement) && modeElement.TryGetInt32(out var mode))
+                startType = (ServiceStartMode)mode;
+
+            ServiceControllerStatus status = ServiceControllerStatus.Stopped;
+            string statusText = ReadString(element, "OriginalServiceStatus");
+            if (string.IsNullOrWhiteSpace(statusText)) statusText = ReadString(element, "OriginalStatus");
+            if (!string.IsNullOrWhiteSpace(statusText))
+                Enum.TryParse(statusText, ignoreCase: true, out status);
+
+            return new ServiceSnapshot
+            {
+                ServiceName = serviceName,
+                OriginalStartType = startType,
+                OriginalStatus = status
+            };
+        }
+
+        if (type == SnapshotType.Registry)
+        {
+            string subKey = ReadString(element, "SubKeyPath");
+            if (string.IsNullOrWhiteSpace(subKey)) subKey = ReadString(element, "KeyPath");
+            RegistryHive hive = RegistryHive.LocalMachine;
+            string hiveText = ReadString(element, "Hive");
+            if (!string.IsNullOrWhiteSpace(hiveText)) Enum.TryParse(hiveText, ignoreCase: true, out hive);
+
+            RegistryValueKind kind = RegistryValueKind.String;
+            string kindText = ReadString(element, "ValueKind");
+            if (!string.IsNullOrWhiteSpace(kindText))
+                Enum.TryParse(kindText, ignoreCase: true, out kind);
+
+            object? originalValue = null;
+            if (element.TryGetProperty("OriginalValue", out var valueElement) &&
+                valueElement.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+            {
+                originalValue = valueElement.Clone();
+            }
+
+            return new RegistrySnapshot
+            {
+                Hive = hive,
+                SubKeyPath = subKey,
+                ValueName = ReadString(element, "ValueName"),
+                OriginalValue = originalValue,
+                ValueKind = kind,
+                KeyExisted = ReadBool(element, "KeyExisted") ?? ReadBool(element, "ExistedBefore") ?? false
+            };
+        }
+
+        return null;
+    }
+
+    private static string ReadString(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var value)) return string.Empty;
+        if (value.ValueKind == JsonValueKind.String) return value.GetString() ?? string.Empty;
+        if (value.ValueKind == JsonValueKind.Null || value.ValueKind == JsonValueKind.Undefined) return string.Empty;
+        return value.ToString();
+    }
+
+    private static bool? ReadBool(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var value)) return null;
+        if (value.ValueKind == JsonValueKind.True) return true;
+        if (value.ValueKind == JsonValueKind.False) return false;
+        return null;
+    }
+
+    private static Guid? ReadGuid(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var value) || value.ValueKind != JsonValueKind.String) return null;
+        return Guid.TryParse(value.GetString(), out var parsed) ? parsed : null;
+    }
+
+    private static DateTime? ReadDateTime(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var value) || value.ValueKind != JsonValueKind.String) return null;
+        return value.TryGetDateTime(out var parsed) ? parsed : null;
+    }
+
+    private static bool SaveHistorySync()
+    {
+        lock (_saveLock)
+        {
+            try
+            {
+                Directory.CreateDirectory(StorageDir);
+                string json;
+                lock (_lock)
+                {
+                    json = JsonSerializer.Serialize(_history, JsonOptions);
+                }
+                string tempPath = HistoryFile + ".tmp";
+                File.WriteAllText(tempPath, json, new UTF8Encoding(false));
+                File.Move(tempPath, HistoryFile, overwrite: true);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+    private static Task SaveHistoryAsync()
+    {
+        SaveHistorySync();
+        return Task.CompletedTask;
     }
 }

@@ -27,7 +27,7 @@ namespace HeroTweaker.Installer
         [DataMember(Name = "builtAtUtc")]
         public string BuiltAtUtc { get; set; }
 
-        public string DisplayVersion => string.IsNullOrWhiteSpace(Version) ? "0.9.6.6" : Version;
+        public string DisplayVersion => string.IsNullOrWhiteSpace(Version) ? "0.9.6.7" : Version;
         public string ExecutableNameOrDefault => string.IsNullOrWhiteSpace(ExecutableName) ? "HeroTweaker.exe" : ExecutableName;
 
         public static InstallerMetadata LoadEmbedded()

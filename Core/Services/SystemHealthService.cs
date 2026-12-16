@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using HeroTweaker.Core.Models;
+using HeroTweaker.Core.Models.Transactions;
 using HeroTweaker.ViewModels;
 
 namespace HeroTweaker.Core.Services;
@@ -25,7 +26,11 @@ public static class SystemHealthService
         return await Task.Run(() =>
         {
             var report = new SystemHealthReport();
-            var tweaksList = allTweaks.ToList();
+            var tweaksList = allTweaks
+                .Where(t => !string.Equals(t.Category, "Интерфейс", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(t.Category, "Экспериментальное", StringComparison.OrdinalIgnoreCase)
+                    && t.Risk != RiskLevel.Experimental)
+                .ToList();
 
             // 1. Анализ твиков
             int totalTweaks = tweaksList.Count;

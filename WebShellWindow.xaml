@@ -11,15 +11,101 @@
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="58" ResizeBorderThickness="7" CornerRadius="12" GlassFrameThickness="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Storyboard x:Key="BootstrapEntranceStoryboard">
+            <DoubleAnimation Storyboard.TargetName="BootstrapCard" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.30">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="BootstrapCardTransform" Storyboard.TargetProperty="Y" From="10" To="0" Duration="0:0:0.38">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+        <Storyboard x:Key="BootstrapProgressStoryboard" RepeatBehavior="Forever">
+            <DoubleAnimation Storyboard.TargetName="BootstrapPulseTransform" Storyboard.TargetProperty="X" From="-132" To="442" Duration="0:0:1.55">
+                <DoubleAnimation.EasingFunction>
+                    <QuadraticEase EasingMode="EaseInOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+        <Storyboard x:Key="BootstrapExitStoryboard">
+            <DoubleAnimation Storyboard.TargetName="BootstrapCard" Storyboard.TargetProperty="Opacity" From="1" To="0" Duration="0:0:0.18">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseIn" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="BootstrapCardTransform" Storyboard.TargetProperty="Y" From="0" To="-6" Duration="0:0:0.18">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseIn" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+    </Window.Resources>
     <Grid>
         <wv2:WebView2 x:Name="AppWebView" Visibility="Collapsed" DefaultBackgroundColor="#090D10" />
-        <Border x:Name="BootstrapPanel" Background="#090D10" Padding="36">
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="420">
-                <TextBlock Text="HERO / SYSTEM WORKBENCH" FontFamily="Cascadia Mono" FontSize="12" Foreground="#72D7C2" Margin="0,0,0,11" />
-                <TextBlock Text="Подготовка интерфейса" FontSize="23" FontWeight="SemiBold" Foreground="#E7EDF2" Margin="0,0,0,9" />
-                <TextBlock x:Name="BootstrapStatus" Text="Проверка Microsoft Edge WebView2 Runtime…" Foreground="#9BAAB2" FontSize="12" TextWrapping="Wrap" />
-                <ProgressBar IsIndeterminate="True" Height="3" Margin="0,20,0,0" Foreground="#72D7C2" Background="#1A292D" BorderThickness="0" />
-            </StackPanel>
+        <Border x:Name="BootstrapPanel" Background="{DynamicResource WindowBgBrush}" Padding="36">
+            <Border x:Name="BootstrapCard" Width="500" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Padding="28,26,28,24" CornerRadius="14"
+                    Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="BootstrapCardTransform" />
+                </Border.RenderTransform>
+                <StackPanel>
+                    <Grid Margin="0,0,0,22">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="44" Height="44" CornerRadius="11"
+                                Background="{DynamicResource SidebarBgBrush}"
+                                BorderBrush="{DynamicResource CyanAccentBrush}" BorderThickness="1">
+                            <Viewbox Margin="7">
+                                <Canvas Width="32" Height="32">
+                                    <Path Fill="{DynamicResource CyanAccentBrush}"
+                                          Data="M16,3.75 L25.75,7.625 L24.625,18.25 L16,27.75 L7.375,18.25 L6.25,7.625 Z" />
+                                    <Path Fill="{DynamicResource SidebarBgBrush}"
+                                          Data="M11.625,9.75 L14.625,9.75 L13.5,21 L10.5,21 Z M19.125,9.75 L22.125,9.75 L21,21 L18,21 Z M13.8,14.25 L18.925,14.25 L18.75,17.25 L13.625,17.25 Z" />
+                                </Canvas>
+                            </Viewbox>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="HeroTweaker" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="SYSTEM WORKBENCH" FontFamily="Cascadia Mono, Consolas" FontSize="11"
+                                       Foreground="{DynamicResource CyanAccentBrush}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{Binding AppVersionDisplay, StringFormat=v{0}}"
+                                   FontFamily="Cascadia Mono, Consolas" FontSize="11"
+                                   Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Top" Margin="0,4,0,0" />
+                    </Grid>
+                    <TextBlock Text="Запуск рабочей среды" FontSize="24" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                    <TextBlock x:Name="BootstrapStatus" Text="Проверка Microsoft Edge WebView2 Runtime…"
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13" LineHeight="20"
+                               TextWrapping="Wrap" MinHeight="40" Margin="0,0,0,20" />
+                    <Grid Height="18">
+                        <Border Height="2" VerticalAlignment="Center" Background="{DynamicResource BorderBrush}" CornerRadius="1" />
+                        <Grid Height="2" VerticalAlignment="Center" ClipToBounds="True">
+                            <Border x:Name="BootstrapPulse" Width="132" HorizontalAlignment="Left"
+                                    Background="{DynamicResource CyanAccentBrush}" CornerRadius="1">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="BootstrapPulseTransform" X="-132" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                    <Grid Margin="0,12,0,0">
+                        <TextBlock Text="Локальный запуск · WebView2" FontSize="11"
+                                   Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Left" />
+                        <TextBlock Text="Hero / System" FontFamily="Cascadia Mono, Consolas" FontSize="11"
+                                   Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" />
+                    </Grid>
+                </StackPanel>
+            </Border>
         </Border>
         <Border x:Name="WebViewFailurePanel" Visibility="Collapsed" Background="#0B1013" Padding="40">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="620">

@@ -1539,7 +1539,7 @@ public class MainViewModel : ObservableObject
 
             if (targetTweaks.Count == 0)
             {
-                targetTweaks = _allTweaks.Where(t => t.IsAvailable && !t.CurrentState && t.Risk == RiskLevel.Safe && t.Category != "Интерфейс").Take(5).ToList();
+                targetTweaks = _allTweaks.Where(t => t.IsAvailable && !t.CurrentState && t.Risk == RiskLevel.Safe && IsHealthRelevantTweak(t)).Take(5).ToList();
             }
 
             if (targetTweaks.Count == 0)
@@ -1952,7 +1952,7 @@ public class MainViewModel : ObservableObject
         RefreshAuditHistory();
         RebuildBreadcrumbs(CurrentDiskPath);
         StartRealTimeTelemetry();
-
+        ShortcutIconService.EnsureShortcutIcons();
     }
 
     private bool _initializationStarted;
@@ -2560,16 +2560,21 @@ public class MainViewModel : ObservableObject
         }
     }
 
+    private static bool IsHealthRelevantTweak(TweakViewModel tweak) =>
+        !string.Equals(tweak.Category, "Интерфейс", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(tweak.Category, "Экспериментальное", StringComparison.OrdinalIgnoreCase)
+        && tweak.Risk != RiskLevel.Experimental;
+
     public async Task RecalculateHealthScoreAsync()
     {
         try
         {
-            var relevantTweaks = _allTweaks.Where(t => t.Category != "Интерфейс").ToList();
+            var relevantTweaks = _allTweaks.Where(IsHealthRelevantTweak).ToList();
             var report = await SystemHealthService.AnalyzeSystemHealthAsync(relevantTweaks);
 
             SystemHealthScore = report.Score;
             SystemHealthStatusText = report.StatusText;
-            ActiveTweaksCount = _allTweaks.Count(t => t.CurrentState);
+            ActiveTweaksCount = report.ActiveTweaksCount;
             DisabledServicesCount = report.DisabledServicesCount;
             FreedSpaceFormatted = report.CleanableSpaceFormatted;
 
@@ -3080,6 +3085,7 @@ public class MainViewModel : ObservableObject
 
     private async Task ExecuteSearchDriverUpdatesAsync()
     {
+        var temporarilyDisabled = new List<TweakViewModel>();
         try
         {
             IsConsoleRunning = true;
@@ -3093,6 +3099,20 @@ public class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(SelectedDriverUpdateCount));
             OnPropertyChanged(nameof(HasSelectedDriverUpdates));
             NotifyDriverStateChanged();
+
+            var interferingTweaks = GetActiveWindowsUpdateAffectingTweaks();
+            if (interferingTweaks.Count > 0)
+            {
+                if (!ConfirmTemporarilyDisableWindowsUpdateTweaks(interferingTweaks, "поиска обновлений драйверов"))
+                {
+                    DriverProgress = 0;
+                    AddLog("Поиск драйверов отменён: включены твики, влияющие на Windows Update, а временное отключение не подтверждено.", LogLevel.Warning);
+                    FoundDriversStatusText = "Поиск отменён: включённые твики могут мешать Windows Update.";
+                    NotifyDriverStateChanged();
+                    return;
+                }
+                temporarilyDisabled = await DisableTweaksForWindowsUpdateAsync(interferingTweaks);
+            }
 
             AddLog("--- ПОИСК ОБНОВЛЕНИЙ ДРАЙВЕРОВ (WINDOWS UPDATE) ---", LogLevel.Command);
             var results = await DriverService.SearchDriverUpdatesAsync(AddLog);
@@ -3133,6 +3153,8 @@ public class MainViewModel : ObservableObject
         }
         finally
         {
+            if (temporarilyDisabled.Count > 0)
+                await RestoreTweaksAfterWindowsUpdateAsync(temporarilyDisabled);
             IsConsoleRunning = false;
             OnPropertyChanged(nameof(SelectedDriverUpdateCount));
             OnPropertyChanged(nameof(HasSelectedDriverUpdates));
@@ -3246,7 +3268,77 @@ public class MainViewModel : ObservableObject
     };
 
     private List<TweakViewModel> GetActiveWindowsUpdateAffectingTweaks() =>
-        _allTweaks.Where(t => t.CurrentState && WindowsUpdateAffectingTweakIds.Contains(t.Id, StringComparer.OrdinalIgnoreCase)).ToList();
+        _allTweaks.Where(t => WindowsUpdateAffectingTweakIds.Contains(t.Id, StringComparer.OrdinalIgnoreCase) && t.CheckAppliedNow()).ToList();
+
+    private bool ConfirmTemporarilyDisableWindowsUpdateTweaks(IReadOnlyList<TweakViewModel> tweaks, string operationDescription)
+    {
+        var tweakNames = string.Join("\n", tweaks.Select(t => $"• {t.Name}"));
+        var answer = MessageBox.Show(
+            $"Для {operationDescription} используется Windows Update, но сейчас включены твики, которые могут ему помешать:\n\n{tweakNames}\n\n" +
+            "Временно отключить эти твики на время операции? После завершения они будут автоматически возвращены во включённое состояние.\n\n" +
+            "Если выбрать «Нет», операция будет отменена.",
+            "Твики мешают Windows Update",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+        return answer == MessageBoxResult.Yes;
+    }
+
+    private async Task<List<TweakViewModel>> DisableTweaksForWindowsUpdateAsync(IReadOnlyList<TweakViewModel> tweaks)
+    {
+        var temporarilyDisabled = new List<TweakViewModel>();
+        foreach (var tweak in tweaks)
+        {
+            try
+            {
+                tweak.RefreshState();
+                if (!tweak.CurrentState) continue;
+                tweak.TargetState = false;
+                var record = await tweak.CommitChangeWithTransactionAsync();
+                if (record != null) await TransactionManager.CommitTransactionAsync(record);
+                MarkDriftExpectation(tweak, false);
+                temporarilyDisabled.Add(tweak);
+                AddLog($"Твик временно отключён на время работы с Windows Update: {tweak.Name}", LogLevel.Warning);
+            }
+            catch (Exception ex)
+            {
+                AddLog($"Не удалось временно отключить твик «{tweak.Name}»: {ex.Message}", LogLevel.Error);
+            }
+        }
+        return temporarilyDisabled;
+    }
+
+    private async Task RestoreTweaksAfterWindowsUpdateAsync(IReadOnlyList<TweakViewModel> temporarilyDisabled)
+    {
+        if (temporarilyDisabled.Count == 0) return;
+        int restored = 0;
+        foreach (var tweak in temporarilyDisabled)
+        {
+            try
+            {
+                tweak.RefreshState();
+                if (!tweak.CurrentState)
+                {
+                    tweak.TargetState = true;
+                    var record = await tweak.CommitChangeWithTransactionAsync();
+                    if (record != null) await TransactionManager.CommitTransactionAsync(record);
+                    MarkDriftExpectation(tweak, true);
+                }
+                restored++;
+            }
+            catch (Exception restoreEx)
+            {
+                AddLog($"Не удалось вернуть твик «{tweak.Name}» в исходное состояние: {restoreEx.Message}", LogLevel.Error);
+            }
+        }
+
+        foreach (var t in _allTweaks) t.RefreshState();
+        RefreshAuditHistory();
+        await RecalculateHealthScoreAsync();
+        AddLog($"Твики, временно отключённые для Windows Update, возвращены в исходное состояние: {restored} из {temporarilyDisabled.Count}.", restored == temporarilyDisabled.Count ? LogLevel.Success : LogLevel.Warning);
+        OnPropertyChanged(nameof(PendingCount));
+        OnPropertyChanged(nameof(HasPendingChanges));
+    }
 
     private static string GetDriverBackupRoot() => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HeroTweaker", "DriverBackups");
@@ -3289,16 +3381,7 @@ public class MainViewModel : ObservableObject
         var interferingTweaks = GetActiveWindowsUpdateAffectingTweaks();
         if (interferingTweaks.Count > 0)
         {
-            var tweakNames = string.Join("\n", interferingTweaks.Select(t => $"• {t.Name}"));
-            var answer = MessageBox.Show(
-                $"Обновление драйверов выполняется через Windows Update, но сейчас включены твики, которые могут ему помешать:\n\n{tweakNames}\n\n" +
-                "Временно отключить эти твики на время обновления? После завершения установки они будут автоматически возвращены во включённое состояние.\n\n" +
-                "Если выбрать «Нет», обновление драйверов не запустится.",
-                "Твики мешают Windows Update",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning,
-                MessageBoxResult.No);
-            if (answer != MessageBoxResult.Yes)
+            if (!ConfirmTemporarilyDisableWindowsUpdateTweaks(interferingTweaks, "обновления драйверов"))
             {
                 AddLog("Установка драйверов отменена: включены твики, влияющие на Windows Update, а временное отключение не подтверждено.", LogLevel.Warning);
                 FoundDriversStatusText = "Установка отменена: включённые твики могут мешать Windows Update.";
@@ -3332,15 +3415,8 @@ public class MainViewModel : ObservableObject
             }
             NotifyDriverStateChanged();
 
-            foreach (var tweak in interferingTweaks)
-            {
-                tweak.TargetState = false;
-                var record = await tweak.CommitChangeWithTransactionAsync();
-                if (record != null) await TransactionManager.CommitTransactionAsync(record);
-                MarkDriftExpectation(tweak, false);
-                temporarilyDisabled.Add(tweak);
-                AddLog($"Твик временно отключён на время обновления драйверов: {tweak.Name}", LogLevel.Warning);
-            }
+            if (interferingTweaks.Count > 0)
+                temporarilyDisabled = await DisableTweaksForWindowsUpdateAsync(interferingTweaks);
 
             AddLog("--- ПОДГОТОВКА К УСТАНОВКЕ ОБНОВЛЕНИЙ ДРАЙВЕРОВ ---", LogLevel.Command);
 
@@ -3478,31 +3554,7 @@ public class MainViewModel : ObservableObject
             NotifyDriverStateChanged();
             CommandManager.InvalidateRequerySuggested();
             if (temporarilyDisabled.Count > 0)
-            {
-                var restored = 0;
-                foreach (var tweak in temporarilyDisabled)
-                {
-                    try
-                    {
-                        tweak.TargetState = true;
-                        var record = await tweak.CommitChangeWithTransactionAsync();
-                        if (record != null) await TransactionManager.CommitTransactionAsync(record);
-                        MarkDriftExpectation(tweak, true);
-                        restored++;
-                    }
-                    catch (Exception restoreEx)
-                    {
-                        AddLog($"Не удалось вернуть твик «{tweak.Name}» в исходное состояние: {restoreEx.Message}", LogLevel.Error);
-                    }
-                }
-
-                foreach (var t in _allTweaks) t.RefreshState();
-                RefreshAuditHistory();
-                await RecalculateHealthScoreAsync();
-                AddLog($"Твики, временно отключённые для Windows Update, возвращены в исходное состояние: {restored} из {temporarilyDisabled.Count}.", restored == temporarilyDisabled.Count ? LogLevel.Success : LogLevel.Warning);
-                OnPropertyChanged(nameof(PendingCount));
-                OnPropertyChanged(nameof(HasPendingChanges));
-            }
+                await RestoreTweaksAfterWindowsUpdateAsync(temporarilyDisabled);
         }
     }
 
@@ -4208,11 +4260,11 @@ public class MainViewModel : ObservableObject
 
     public IReadOnlyList<BuiltInPresetInfo> GetBuiltInPresets()
     {
-        var minimal = _allTweaks.Where(t => t.IsAvailable && t.IsFeatured && t.Risk == RiskLevel.Safe && t.Category != "Интерфейс").ToList();
+        var minimal = _allTweaks.Where(t => t.IsAvailable && t.IsFeatured && t.Risk == RiskLevel.Safe && IsHealthRelevantTweak(t)).ToList();
         if (minimal.Count == 0)
-            minimal = _allTweaks.Where(t => t.IsAvailable && t.Risk == RiskLevel.Safe && t.Category != "Интерфейс").Take(8).ToList();
-        var standard = _allTweaks.Where(t => t.IsAvailable && t.Risk == RiskLevel.Safe && t.Category != "Интерфейс").ToList();
-        var advanced = _allTweaks.Where(t => t.IsAvailable && (t.Risk == RiskLevel.Safe || t.Risk == RiskLevel.Advanced) && t.Category != "Интерфейс").ToList();
+            minimal = _allTweaks.Where(t => t.IsAvailable && t.Risk == RiskLevel.Safe && IsHealthRelevantTweak(t)).Take(8).ToList();
+        var standard = _allTweaks.Where(t => t.IsAvailable && t.Risk == RiskLevel.Safe && IsHealthRelevantTweak(t)).ToList();
+        var advanced = _allTweaks.Where(t => t.IsAvailable && (t.Risk == RiskLevel.Safe || t.Risk == RiskLevel.Advanced) && IsHealthRelevantTweak(t)).ToList();
         return new[]
         {
             BuildPresetInfo("minimal", "Минимальный", "Только ключевые безопасные твики из сводки: быстрый старт без глубокого вмешательства.", minimal),

@@ -81,9 +81,11 @@ namespace HeroTweaker.Installer
                 shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { shortcutPath });
                 if (shortcut == null) throw new InvalidOperationException("Не удалось создать ярлык: " + shortcutPath);
                 Type shortcutType = shortcut.GetType();
+                string iconFile = Path.Combine(workingDirectory, "Hero.ico");
+                string iconLocation = File.Exists(iconFile) ? iconFile + ",0" : targetPath + ",0";
                 shortcutType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { targetPath });
                 shortcutType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { workingDirectory });
-                shortcutType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { targetPath + ",0" });
+                shortcutType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { iconLocation });
                 shortcutType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { description });
                 shortcutType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
             }
@@ -106,6 +108,29 @@ namespace HeroTweaker.Installer
             {
                 return false;
             }
+        }
+
+        [DllImport("shell32.dll")]
+        private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+
+        public static void NotifyShellChanged()
+        {
+            try { SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero); } catch { }
+            try
+            {
+                using (Process process = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "ie4uinit.exe",
+                    Arguments = "-show",
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                }))
+                {
+                    process?.WaitForExit(2000);
+                }
+            }
+            catch { }
         }
     }
 
