@@ -120,6 +120,7 @@ function App() {
   const [query, setQuery] = useState('')
   const [toast, setToast] = useState(null)
   const searchRef = useRef(null)
+  const stageRef = useRef(null)
   const previousPage = useRef('Информация')
   const filteredGroups = useMemo(() => navGroups.map(g => ({ ...g, items: g.items.filter(i => `${i.name} ${i.id}`.toLowerCase().includes(query.toLowerCase())) })).filter(g => g.items.length), [query])
   const activeNav = navGroups.flatMap(group => group.items).find(item => item.id === active)
@@ -133,6 +134,7 @@ function App() {
     if (previousPage.current !== active) {
       const order = navGroups.flatMap(group => group.items.map(item => item.id))
       setPageDirection(order.indexOf(active) >= order.indexOf(previousPage.current) ? 'right' : 'left')
+      if (stageRef.current) stageRef.current.scrollTop = 0
       previousPage.current = active
     }
   }, [active])
@@ -192,7 +194,7 @@ function App() {
         <div className="sidebar-bottom"><div className="connection-state"><span className={`signal ${data.systemReady ? 'signal-green' : 'signal-cyan'}`}/>{!collapsed && <span>{data.systemReady ? 'Система подключена' : 'Сбор данных'}</span>}</div></div>
       </aside>
 
-      <main className="main-stage">
+      <main className="main-stage" ref={stageRef}>
         <div className="stage-top">
           <div><div className="breadcrumb"><span>HeroTweaker</span><ChevronRight size={16}/><span>{pageTitle}</span></div><h1>{pageTitle}</h1><p>{active === 'Информация' ? 'Состояние оборудования и быстрый доступ к обслуживанию' : (data.categorySubtitle || 'Рабочая область системного инструмента')}</p></div>
           <button className="icon-button help-button" title="Справка" onClick={() => send('action', { command: 'help' })}><CircleHelp size={16}/></button>
