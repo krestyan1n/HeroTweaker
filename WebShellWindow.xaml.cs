@@ -50,6 +50,10 @@ public partial class WebShellWindow : Window
     private string _benchmarkAutoStatus = "Автослежение выключено.";
     private bool _webViewInitialized;
     private bool _initializationStarted;
+    private bool _webViewEventsAttached;
+    private bool _webContentReady;
+    private ulong _mainNavigationId;
+    private System.Windows.Threading.DispatcherTimer? _bootstrapFallbackTimer;
 
     public WebShellWindow()
     {
@@ -76,6 +80,12 @@ public partial class WebShellWindow : Window
             {
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(SendSnapshot));
             }
+            if (args.PropertyName is nameof(MainViewModel.IsDiskScanning)
+                or nameof(MainViewModel.DiskCacheFormatted)
+                or nameof(MainViewModel.IsDiskCacheEnabled))
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(SendSnapshot));
+            }
         };
         Title = $"HeroTweaker v{_viewModel.AppVersionDisplay}";
         DataContext = _viewModel;
@@ -90,6 +100,7 @@ public partial class WebShellWindow : Window
         {
             _benchmarkAutoTrackCts?.Cancel();
             _benchmarkCaptureCts?.Cancel();
+            _bootstrapFallbackTimer?.Stop();
             _webViewInitialized = false;
             AppWebView.Dispose();
         };
@@ -99,6 +110,8 @@ public partial class WebShellWindow : Window
 
     private async Task InitializeWebViewAsync()
     {
+        _bootstrapFallbackTimer?.Stop();
+        _webContentReady = false;
         BootstrapPanel.Visibility = Visibility.Visible;
         WebViewFailurePanel.Visibility = Visibility.Collapsed;
         AppWebView.Visibility = Visibility.Collapsed;
@@ -146,20 +159,18 @@ public partial class WebShellWindow : Window
 #if !DEBUG
             core.Settings.AreDevToolsEnabled = false;
 #endif
-            core.NavigationStarting += (_, e) =>
+            if (!_webViewEventsAttached)
             {
-                if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) ||
-                    !string.Equals(uri.Host, VirtualHost, StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-                    e.Cancel = true;
-            };
-            core.WebMessageReceived += OnWebMessageReceived;
+                core.NavigationStarting += OnNavigationStarting;
+                core.NavigationCompleted += OnNavigationCompleted;
+                core.WebMessageReceived += OnWebMessageReceived;
+                _webViewEventsAttached = true;
+            }
             _webViewInitialized = true;
             try { await core.CallDevToolsProtocolMethodAsync("Network.clearBrowserCache", "{}"); } catch { }
             var cacheKey = Uri.EscapeDataString(_viewModel.AppVersionDisplay ?? string.Empty);
-            core.Navigate($"https://{VirtualHost}/index.html?v={cacheKey}");
             AppWebView.Visibility = Visibility.Visible;
-            BootstrapPanel.Visibility = Visibility.Collapsed;
+            core.Navigate($"https://{VirtualHost}/index.html?v={cacheKey}");
 
             if (!_initializationStarted)
             {
@@ -169,12 +180,60 @@ public partial class WebShellWindow : Window
         }
         catch (Exception ex)
         {
+            _bootstrapFallbackTimer?.Stop();
+            _webContentReady = false;
             AppWebView.Visibility = Visibility.Collapsed;
             BootstrapPanel.Visibility = Visibility.Collapsed;
             WebViewFailureMessage.Text = ex.Message + Environment.NewLine + Environment.NewLine +
                 "Проверь подключение к интернету и повтори запуск. Если Runtime не установлен, используй кнопку загрузки Microsoft ниже.";
             WebViewFailurePanel.Visibility = Visibility.Visible;
         }
+    }
+
+    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Host, VirtualHost, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            e.Cancel = true;
+            return;
+        }
+        _mainNavigationId = e.NavigationId;
+    }
+
+    private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (e.NavigationId != _mainNavigationId) return;
+        if (!e.IsSuccess)
+        {
+            if (_webContentReady) return;
+            _bootstrapFallbackTimer?.Stop();
+            AppWebView.Visibility = Visibility.Collapsed;
+            BootstrapPanel.Visibility = Visibility.Collapsed;
+            WebViewFailureMessage.Text = $"Не удалось загрузить интерфейс HeroTweaker (код WebView2: {e.WebErrorStatus}). Повтори запуск или проверь файлы ui-dist.";
+            WebViewFailurePanel.Visibility = Visibility.Visible;
+            return;
+        }
+
+        // React sends "ready" after the first render. Keep the loading overlay
+        // visible until then (or a short fallback) so no empty dark window flashes.
+        _bootstrapFallbackTimer?.Stop();
+        _bootstrapFallbackTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(1200)
+        };
+        _bootstrapFallbackTimer.Tick += (_, _) => RevealWebInterface();
+        _bootstrapFallbackTimer.Start();
+    }
+
+    private void RevealWebInterface()
+    {
+        _bootstrapFallbackTimer?.Stop();
+        if (!_webViewInitialized) return;
+        _webContentReady = true;
+        AppWebView.Visibility = Visibility.Visible;
+        BootstrapPanel.Visibility = Visibility.Collapsed;
     }
 
     private async void RetryWebView_Click(object sender, RoutedEventArgs e) => await InitializeWebViewAsync();
@@ -192,6 +251,9 @@ public partial class WebShellWindow : Window
             switch (type)
             {
                 case "ready":
+                    RevealWebInterface();
+                    SendSnapshot();
+                    break;
                 case "snapshot":
                     SendSnapshot();
                     break;
@@ -200,18 +262,30 @@ public partial class WebShellWindow : Window
                     if (IsKnownCategory(category))
                     {
                         _viewModel.SelectedCategory = category;
+                        if (category == "Экспериментальное")
+                        {
+                            _experimentalMouseBusy = true;
+                            SendSnapshot();
+                            try
+                            {
+                                await Task.WhenAll(RefreshExperimentalMouseControllersAsync(), RefreshBitLockerStatusAsync());
+                            }
+                            finally
+                            {
+                                _experimentalMouseBusy = false;
+                                if (_viewModel.SelectedCategory == category) SendSnapshot();
+                            }
+                            break;
+                        }
+
+                        SendSnapshot();
                         if (category == "Бенчмарк")
                             await RefreshBenchmarkProcessesAsync();
                         else if (category == "Приложения")
                             await RefreshUwpPackagesAsync();
-                        else if (category == "Экспериментальное")
-                        {
-                            await RefreshExperimentalMouseControllersAsync();
-                            await RefreshBitLockerStatusAsync();
-                        }
                         else if (_viewModel.IsGpuAuditVisible)
                             await _viewModel.RefreshGpuAuditAsync();
-                        SendSnapshot();
+                        if (_viewModel.SelectedCategory == category) SendSnapshot();
                     }
                     break;
                 case "window":
@@ -250,6 +324,10 @@ public partial class WebShellWindow : Window
                     break;
                 case "diskTab":
                     _viewModel.DiskSubTabIndex = Math.Clamp((int)ReadDouble(root, "index"), 0, 1);
+                    SendSnapshot();
+                    break;
+                case "diskCacheToggle":
+                    _viewModel.IsDiskCacheEnabled = ReadBool(root, "enabled");
                     SendSnapshot();
                     break;
                 case "cleanupTarget":
@@ -840,6 +918,7 @@ public partial class WebShellWindow : Window
                     isRolledBack = item.IsRolledBack,
                 }).ToArray(),
                 diskCache = _viewModel.DiskCacheFormatted,
+                diskCacheEnabled = _viewModel.IsDiskCacheEnabled,
             } : null,
             pendingCount = _viewModel.PendingCount,
             hasPendingChanges = _viewModel.HasPendingChanges,

@@ -51,7 +51,7 @@ public static class DiskCacheService
         }
     }
 
-    public static void SavePermission(bool enabled)
+    public static void SetCacheEnabled(bool enabled)
     {
         try
         {
@@ -60,7 +60,11 @@ public static class DiskCacheService
             key?.SetValue("DiskCacheEnabled", enabled ? 1 : 0, RegistryValueKind.DWord);
         }
         catch { }
+
+        if (!enabled) MemoryCache.Clear();
     }
+
+    public static void SavePermission(bool enabled) => SetCacheEnabled(enabled);
 
     public static async Task<(List<DiskItemModel> Slices, List<DiskItemModel> Level1, long TotalSize)?> LoadSnapshotAsync(string path)
     {
@@ -144,6 +148,7 @@ public static class DiskCacheService
 
         await Task.Run(() =>
         {
+            if (!IsCacheEnabled) return;
             try
             {
                 if (!Directory.Exists(CacheDirectory))

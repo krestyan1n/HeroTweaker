@@ -638,6 +638,18 @@ public class MainViewModel : ObservableObject
     private string _diskCacheFormatted = "0 КБ";
     public string DiskCacheFormatted { get => _diskCacheFormatted; set => SetField(ref _diskCacheFormatted, value); }
 
+    private bool _isDiskCacheEnabled = DiskCacheService.IsCacheEnabled;
+    public bool IsDiskCacheEnabled
+    {
+        get => _isDiskCacheEnabled;
+        set
+        {
+            if (!SetField(ref _isDiskCacheEnabled, value)) return;
+            DiskCacheService.SetCacheEnabled(value);
+            UpdateCacheSizeDisplay();
+        }
+    }
+
     // === DEVELOPER DOCTOR ===
     public ObservableCollection<DevEnvironmentComponent> DevComponents { get; } = new();
     public ObservableCollection<PathEntryItem> PathEntries { get; } = new();
@@ -2617,13 +2629,12 @@ public class MainViewModel : ObservableObject
                 var res = MessageBox.Show(
                     "Включить интеллектуальное кэширование DiskTree?\n\n" +
                     "Кэш сохраняет снимок структуры папок в AppData, позволяя повторно открывать их мгновенно.\n\n" +
-                    "Очистить кэш можно в любой момент во вкладке «Настройки».",
+                    "Включить, отключить или очистить кэш можно в любой момент в разделе «Настройки».",
                     "Интеллектуальный кэш HeroTweaker",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Question);
 
-                DiskCacheService.SavePermission(res == MessageBoxResult.Yes);
-                UpdateCacheSizeDisplay();
+                IsDiskCacheEnabled = res == MessageBoxResult.Yes;
             }
         }
         catch { }

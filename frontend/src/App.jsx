@@ -38,7 +38,7 @@ const navGroups = [
 ]
 
 const fallback = {
-  version: '0.9.6.1', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
+  version: '0.9.6.2', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
   cpu: null, ram: null, ramDetails: '—', cpuName: 'Определяется…', osName: 'Windows', osBuild: '',
   threads: 0, totalRam: 'RAM —', osArchitecture: '—',
   systemManufacturer: 'Производитель не определён', systemModel: 'Модель не определена',
@@ -53,6 +53,137 @@ const fallback = {
 function send(kind, payload = {}) {
   const host = window.chrome?.webview
   if (host) host.postMessage({ type: kind, ...payload })
+}
+
+function renderInlineMarkdown(text, keyPrefix = 'md') {
+  const source = String(text || '')
+  const nodes = []
+  const pattern = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\[[^\]]+\]\([^)]+\))/g
+  let lastIndex = 0
+  let tokenIndex = 0
+  let match
+  while ((match = pattern.exec(source)) !== null) {
+    if (match.index > lastIndex) nodes.push(source.slice(lastIndex, match.index))
+    const token = match[0]
+    const key = `${keyPrefix}-${tokenIndex++}`
+    if (token.startsWith('**') || token.startsWith('__')) {
+      nodes.push(<strong key={key}>{renderInlineMarkdown(token.slice(2, -2), `${key}-b`)}</strong>)
+    } else if (token.startsWith('`')) {
+      nodes.push(<code key={key}>{token.slice(1, -1)}</code>)
+    } else {
+      const link = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
+      nodes.push(link ? <a key={key} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a> : token)
+    }
+    lastIndex = pattern.lastIndex
+  }
+  if (lastIndex < source.length) nodes.push(source.slice(lastIndex))
+  return nodes
+}
+
+function parseChangelogBlocks(text) {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n')
+  const blocks = []
+  let i = 0
+  while (i < lines.length) {
+    const raw = lines[i]
+    const trimmed = raw.trim()
+    if (!trimmed) { i++; continue }
+    if (trimmed.startsWith('```')) {
+      i++
+      const code = []
+      while (i < lines.length && !lines[i].trim().startsWith('```')) { code.push(lines[i]); i++ }
+      if (i < lines.length) i++
+      blocks.push({ type: 'code', text: code.join('\n') })
+      continue
+    }
+    const heading = trimmed.match(/^(#{1,6})\s+(.*)$/)
+    if (heading) {
+      blocks.push({ type: 'heading', level: heading[1].length, text: heading[2].trim() })
+      i++
+      continue
+    }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push({ type: 'hr' })
+      i++
+      continue
+    }
+    if (/^[-*+]\s+/.test(trimmed)) {
+      const items = []
+      while (i < lines.length) {
+        const current = lines[i]
+        const item = current.match(/^(\s*)[-*+]\s+(.+)$/)
+        if (!item) {
+          if (!current.trim()) {
+            let next = i + 1
+            while (next < lines.length && !lines[next].trim()) next++
+            if (next < lines.length && /^\s*[-*+]\s+/.test(lines[next])) { i = next; continue }
+          }
+          break
+        }
+        items.push({ indent: item[1].replace(/\t/g, '  ').length, text: item[2].trim() })
+        i++
+      }
+      blocks.push({ type: 'list', ordered: false, items })
+      continue
+    }
+    if (/^\d+[.)]\s+/.test(trimmed)) {
+      const items = []
+      while (i < lines.length) {
+        const current = lines[i]
+        const item = current.match(/^(\s*)\d+[.)]\s+(.+)$/)
+        if (!item) {
+          if (!current.trim()) {
+            let next = i + 1
+            while (next < lines.length && !lines[next].trim()) next++
+            if (next < lines.length && /^\s*\d+[.)]\s+/.test(lines[next])) { i = next; continue }
+          }
+          break
+        }
+        items.push({ indent: item[1].replace(/\t/g, '  ').length, text: item[2].trim() })
+        i++
+      }
+      blocks.push({ type: 'list', ordered: true, items })
+      continue
+    }
+    if (/^>\s?/.test(trimmed)) {
+      const quote = []
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        quote.push(lines[i].trim().replace(/^>\s?/, ''))
+        i++
+      }
+      blocks.push({ type: 'quote', text: quote.join(' ') })
+      continue
+    }
+    const paragraph = []
+    while (i < lines.length) {
+      const current = lines[i].trim()
+      if (!current || /^(#{1,6})\s+/.test(current) || /^([-*+]|\d+[.)])\s+/.test(current) || current.startsWith('```') || current.startsWith('>')) break
+      paragraph.push(current)
+      i++
+    }
+    blocks.push({ type: 'paragraph', text: paragraph.join(' ') })
+  }
+  return blocks
+}
+
+function ChangelogDocument({ text }) {
+  const blocks = useMemo(() => parseChangelogBlocks(text), [text])
+  return <div className="changelog-doc">
+    {blocks.map((block, index) => {
+      if (block.type === 'heading') {
+        const Heading = block.level <= 1 ? 'h3' : block.level === 2 ? 'h4' : 'h5'
+        return <Heading key={index} className={`changelog-heading changelog-level-${Math.min(block.level, 3)}`}>{renderInlineMarkdown(block.text, `h-${index}`)}</Heading>
+      }
+      if (block.type === 'list') {
+        const List = block.ordered ? 'ol' : 'ul'
+        return <List key={index} className={`changelog-list ${block.ordered ? 'changelog-ordered' : ''}`}>{block.items.map((item, itemIndex) => <li key={`${index}-${itemIndex}`} className={item.indent > 0 ? 'changelog-nested' : ''} style={item.indent > 0 ? { marginLeft: `${Math.min(24, item.indent * 4)}px` } : undefined}>{renderInlineMarkdown(item.text, `li-${index}-${itemIndex}`)}</li>)}</List>
+      }
+      if (block.type === 'hr') return <hr key={index} className="changelog-rule"/>
+      if (block.type === 'quote') return <blockquote key={index} className="changelog-quote">{renderInlineMarkdown(block.text, `q-${index}`)}</blockquote>
+      if (block.type === 'code') return <pre key={index} className="changelog-code"><code>{block.text}</code></pre>
+      return <p key={index} className="changelog-paragraph">{renderInlineMarkdown(block.text, `p-${index}`)}</p>
+    })}
+  </div>
 }
 
 function useDesktopBridge() {
@@ -109,6 +240,14 @@ function useAmbientField() {
 
 function WindowButton({ title, children, action, danger }) {
   return <button className={`window-btn ${danger ? 'window-close' : ''}`} title={title} onClick={() => send('window', { action })}>{children}</button>
+}
+
+function BrandLogo() {
+  return <svg className="brand-logo" viewBox="0 0 32 32" aria-hidden="true">
+    <rect className="brand-logo-panel" x="1" y="1" width="30" height="30" rx="7"/>
+    <path className="brand-logo-crest" d="M16 3.75 L25.75 7.625 L24.625 18.25 L16 27.75 L7.375 18.25 L6.25 7.625 Z"/>
+    <path className="brand-logo-h" d="M11.625 9.75 L14.625 9.75 L13.5 21 L10.5 21 Z M19.125 9.75 L22.125 9.75 L21 21 L18 21 Z M13.8 14.25 L18.925 14.25 L18.75 17.25 L13.625 17.25 Z"/>
+  </svg>
 }
 
 function App() {
@@ -172,7 +311,7 @@ function App() {
   return <div className="app-shell" ref={ambientRef}>
     <div className="ambient-wash" aria-hidden="true" />
     <header className="titlebar" onPointerDown={e => { if (e.button === 0 && !e.target.closest('button')) send('windowDrag') }} onDoubleClick={() => send('window', { action: 'maximize' })}>
-      <div className="brand-mark"><span>H</span><i /></div>
+      <div className="brand-mark"><BrandLogo /></div>
       <div className="brand-copy"><strong>HeroTweaker</strong><span>Системная утилита · v{data.version}</span></div>
       <div className="titlebar-spacer" />
       <div className="health-gauge" title="Индекс состояния системы"><span>Состояние</span><div className="health-segments">{[...Array(10)].map((_, index) => <i key={index} className={data.health != null && data.health >= (index + 1) * 10 ? 'on' : ''} />)}</div><b>{data.health == null ? '—' : data.health}</b></div>
@@ -773,9 +912,16 @@ function SettingsModule({ data }) {
   const settings = data.settings || { themes: [], history: [] }
   return <div className="module-workspace service-workspace settings-workspace">
     <section className="panel themes-panel"><div className="section-head"><div><div className="panel-kicker">Внешний вид</div><h2>Цветовой профиль</h2></div><span className="quiet-count">Сохраняется в текущем сеансе</span></div><div className="theme-options">{settings.themes?.map(theme => <button key={theme.id} className={`theme-option ${settings.selectedThemeId === theme.id ? 'theme-selected' : ''}`} onClick={() => send('themeSelect', { id: theme.id })}><i style={{ background: theme.color }}/><span><b>{theme.name}</b><small>{theme.description}</small></span>{settings.selectedThemeId === theme.id && <span className="theme-check">Активен</span>}</button>)}</div></section>
-    <section className="panel updates-panel"><div className="section-head"><div><div className="panel-kicker">Обновление программы</div><h2>Обновление HeroTweaker</h2></div><span className="version-chip">v{data.version}</span></div><div className="update-status">{settings.updateStatus || 'Состояние обновлений пока не проверено.'}</div>{settings.isUpdateInstalling && <div className="progress-track"><i style={{ width: `${settings.updateProgress || 0}%` }}/></div>}<div className="module-actions"><button className="action-secondary" disabled={settings.isUpdateChecking || settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'checkUpdates' })}><RefreshCw size={16}/>{settings.updateActionText || 'Проверить обновления'}</button>{settings.hasUpdateAvailable && <><button className="action-primary" disabled={!settings.canInstallUpdate} onClick={() => send('moduleAction', { command: 'installUpdate' })}><Download size={16}/>Скачать и установить</button><button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'skipUpdateVersion' })}>Пропустить версию</button><button className="action-secondary" onClick={() => send('moduleAction', { command: 'openRelease' })}>Открыть релиз</button></>}{settings.hasSkippedVersion && <button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'clearSkippedVersion' })}><RotateCcw size={16}/>Снять пропуск {settings.skippedVersion}</button>}</div>{settings.releaseNotes && <div className="update-changelog"><div className="panel-kicker">Changelog релиза</div><div className="update-changelog-body">{settings.releaseNotes}</div></div>}</section>
-    <section className="panel updates-panel previous-release-panel"><div className="section-head"><div><div className="panel-kicker">Канал «Предыдущая версия»</div><h2>Установка предыдущего релиза</h2></div></div><div className="update-status">{settings.previousVersionStatus || 'Предыдущая версия ещё не проверялась.'}</div><div className="module-actions"><button className="action-secondary" disabled={settings.isPreviousChecking || settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'checkPreviousRelease' })}><RefreshCw size={16}/>{settings.isPreviousChecking ? 'Проверяю…' : 'Проверить предыдущую версию'}</button>{settings.canInstallPrevious && <button className="action-primary" disabled={!settings.canInstallPrevious} onClick={() => send('moduleAction', { command: 'installPreviousVersion' })}><Download size={16}/>Установить {settings.previousVersionTag}</button>}</div>{settings.previousVersionNotes && <div className="update-changelog"><div className="panel-kicker">Changelog {settings.previousVersionTag}</div><div className="update-changelog-body">{settings.previousVersionNotes}</div></div>}</section>
-    <section className="panel maintenance-panel"><div className="section-head"><div><div className="panel-kicker">Состояние и восстановление</div><h2>Обслуживание</h2></div><span className="quiet-count">DiskTree кэш · {settings.diskCache || '—'}</span></div><div className="maintenance-actions"><button className="action-secondary" onClick={() => send('moduleAction', { command: 'restorePoint' })}><ShieldCheck size={16}/>Создать точку восстановления</button><button className="action-secondary" onClick={() => send('moduleAction', { command: 'cleanDiskCache' })}><Trash2 size={16}/>Очистить кэш DiskTree</button></div></section>
+    <section className="panel updates-panel"><div className="section-head"><div><div className="panel-kicker">Обновление программы</div><h2>Обновление HeroTweaker</h2></div><span className="version-chip">v{data.version}</span></div><div className="update-status">{settings.updateStatus || 'Состояние обновлений пока не проверено.'}</div>{settings.isUpdateInstalling && <div className="progress-track"><i style={{ width: `${settings.updateProgress || 0}%` }}/></div>}<div className="module-actions"><button className="action-secondary" disabled={settings.isUpdateChecking || settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'checkUpdates' })}><RefreshCw size={16}/>{settings.updateActionText || 'Проверить обновления'}</button>{settings.hasUpdateAvailable && <><button className="action-primary" disabled={!settings.canInstallUpdate} onClick={() => send('moduleAction', { command: 'installUpdate' })}><Download size={16}/>Скачать и установить</button><button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'skipUpdateVersion' })}>Пропустить версию</button><button className="action-secondary" onClick={() => send('moduleAction', { command: 'openRelease' })}>Открыть релиз</button></>}{settings.hasSkippedVersion && <button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'clearSkippedVersion' })}><RotateCcw size={16}/>Снять пропуск {settings.skippedVersion}</button>}</div>{settings.releaseNotes && <div className="update-changelog"><div className="panel-kicker">Changelog релиза</div><div className="update-changelog-body"><ChangelogDocument text={settings.releaseNotes}/></div></div>}</section>
+    <section className="panel updates-panel previous-release-panel"><div className="section-head"><div><div className="panel-kicker">Канал «Предыдущая версия»</div><h2>Установка предыдущего релиза</h2></div></div><div className="update-status">{settings.previousVersionStatus || 'Предыдущая версия ещё не проверялась.'}</div><div className="module-actions"><button className="action-secondary" disabled={settings.isPreviousChecking || settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'checkPreviousRelease' })}><RefreshCw size={16}/>{settings.isPreviousChecking ? 'Проверяю…' : 'Проверить предыдущую версию'}</button>{settings.canInstallPrevious && <button className="action-primary" disabled={!settings.canInstallPrevious} onClick={() => send('moduleAction', { command: 'installPreviousVersion' })}><Download size={16}/>Установить {settings.previousVersionTag}</button>}</div>{settings.previousVersionNotes && <div className="update-changelog"><div className="panel-kicker">Changelog {settings.previousVersionTag}</div><div className="update-changelog-body"><ChangelogDocument text={settings.previousVersionNotes}/></div></div>}</section>
+    <section className="panel maintenance-panel">
+      <div className="section-head"><div><div className="panel-kicker">Состояние и восстановление</div><h2>Обслуживание</h2></div><span className="quiet-count">DiskTree кэш · {settings.diskCacheEnabled ? 'включён' : 'отключён'} · {settings.diskCache || '—'}</span></div>
+      <div className="cache-setting-row">
+        <div><b>Кэширование DiskTree</b><small>Снимки структуры папок хранятся в AppData до 15 минут, чтобы повторно открывать их быстрее. Отключение прекращает чтение и запись кэша; сохранённые файлы можно удалить отдельно.</small></div>
+        <label className="toggle-control" title="Кэш DiskTree"><input type="checkbox" checked={!!settings.diskCacheEnabled} onChange={event => send('diskCacheToggle', { enabled: event.target.checked })}/><i/></label>
+      </div>
+      <div className="maintenance-actions"><button className="action-secondary" onClick={() => send('moduleAction', { command: 'restorePoint' })}><ShieldCheck size={16}/>Создать точку восстановления</button><button className="action-secondary" onClick={() => send('moduleAction', { command: 'cleanDiskCache' })}><Trash2 size={16}/>Очистить кэш DiskTree</button></div>
+    </section>
     <section className="panel audit-panel"><div className="section-head"><div><div className="panel-kicker">Журнал изменений</div><h2>Транзакции конфигурации</h2></div><span className="quiet-count">{settings.history?.length || 0} записей</span></div><div className="audit-history">{settings.history?.map(item => <article className="history-row" key={item.id}><div className={`history-state ${item.isRolledBack ? '' : item.isApplied ? 'history-applied' : ''}`}/><div><b>{item.name}</b><small>{item.time} · {item.category} · {item.details}</small></div>{item.isApplied && !item.isRolledBack && <button className="text-action" disabled={data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'rollback', id: item.id })}>Откатить<ArrowRight size={16}/></button>}</article>)}{!settings.history?.length && <div className="empty-workspace">Здесь появятся применённые изменения и доступные операции отката.</div>}</div></section>
   </div>
 }

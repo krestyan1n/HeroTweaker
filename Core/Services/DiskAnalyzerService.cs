@@ -262,7 +262,7 @@ public static class DiskAnalyzerService
             // 3. Расчет геометрии дуг Sunburst (StartAngle и SweepAngle от 0 до 360°)
             var sortedNodes = scannedNodes.OrderByDescending(n => n.Item.SizeBytes).ToList();
             long totalSize = sortedNodes.Sum(n => n.Item.SizeBytes);
-            if (totalSize <= 0) totalSize = 1;
+            double sizeDivisor = totalSize > 0 ? totalSize : 1.0;
 
             var allSlices = new List<DiskItemModel>();
             var level1List = new List<DiskItemModel>();
@@ -273,8 +273,8 @@ public static class DiskAnalyzerService
             foreach (var node in sortedNodes)
             {
                 var l1 = node.Item;
-                l1.Percentage = Math.Round((double)l1.SizeBytes / totalSize * 100.0, 1);
-                l1.SweepAngle = ((double)l1.SizeBytes / totalSize) * 360.0;
+                l1.Percentage = Math.Round(l1.SizeBytes / sizeDivisor * 100.0, 1);
+                l1.SweepAngle = (l1.SizeBytes / sizeDivisor) * 360.0;
                 l1.StartAngle = currentAngle;
 
                 if (l1.IsFolder)
@@ -294,7 +294,7 @@ public static class DiskAnalyzerService
 
                     foreach (var child in node.Children)
                     {
-                        child.Percentage = Math.Round((double)child.SizeBytes / totalSize * 100.0, 1);
+                        child.Percentage = Math.Round(child.SizeBytes / sizeDivisor * 100.0, 1);
                         child.SweepAngle = ((double)child.SizeBytes / l1.SizeBytes) * l1.SweepAngle;
                         child.StartAngle = childAngle;
                         child.ColorHex = TintColor(l1.ColorHex, childIdx);
