@@ -52,6 +52,8 @@ public partial class WebShellWindow : Window
     private bool _initializationStarted;
     private bool _webViewEventsAttached;
     private bool _webContentReady;
+    private bool _webViewInitializing;
+    private CoreWebView2Environment? _webViewEnvironment;
     private ulong _mainNavigationId;
     private System.Windows.Threading.DispatcherTimer? _bootstrapFallbackTimer;
 
@@ -110,6 +112,20 @@ public partial class WebShellWindow : Window
 
     private async Task InitializeWebViewAsync()
     {
+        if (_webViewInitializing) return;
+        _webViewInitializing = true;
+        try
+        {
+            await InitializeWebViewCoreAsync();
+        }
+        finally
+        {
+            _webViewInitializing = false;
+        }
+    }
+
+    private async Task InitializeWebViewCoreAsync()
+    {
         _bootstrapFallbackTimer?.Stop();
         _webContentReady = false;
         BootstrapPanel.Visibility = Visibility.Visible;
@@ -149,10 +165,26 @@ public partial class WebShellWindow : Window
 
             var userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HeroTweaker", "WebView2");
             Directory.CreateDirectory(userData);
-            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
-            await AppWebView.EnsureCoreWebView2Async(environment);
 
-            var core = AppWebView.CoreWebView2;
+            CoreWebView2? core = AppWebView.CoreWebView2;
+            if (core == null)
+            {
+                _webViewEnvironment ??= await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
+                try
+                {
+                    await AppWebView.EnsureCoreWebView2Async(_webViewEnvironment);
+                }
+                catch (InvalidOperationException ex) when (ex.Message.Contains("already initialized", StringComparison.OrdinalIgnoreCase))
+                {
+                    // A retry must reuse the already initialized WebView2 instead of
+                    // trying to attach a second CoreWebView2Environment.
+                    core = AppWebView.CoreWebView2;
+                    if (core == null) throw;
+                }
+                core ??= AppWebView.CoreWebView2;
+            }
+            if (core == null) throw new InvalidOperationException("WebView2 не инициализирован.");
+
             core.SetVirtualHostNameToFolderMapping(VirtualHost, UiDirectory, CoreWebView2HostResourceAccessKind.DenyCors);
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
@@ -185,7 +217,7 @@ public partial class WebShellWindow : Window
             AppWebView.Visibility = Visibility.Collapsed;
             BootstrapPanel.Visibility = Visibility.Collapsed;
             WebViewFailureMessage.Text = ex.Message + Environment.NewLine + Environment.NewLine +
-                "Проверь подключение к интернету и повтори запуск. Если Runtime не установлен, используй кнопку загрузки Microsoft ниже.";
+                "Повтори запуск. Если ошибка сохраняется, проверь установку Microsoft Edge WebView2 Runtime или перезапусти HeroTweaker.";
             WebViewFailurePanel.Visibility = Visibility.Visible;
         }
     }
