@@ -10,7 +10,7 @@ $frontendDirectory = Join-Path $projectRoot 'frontend'
 $artifactRoot = Join-Path $projectRoot 'artifacts\release'
 $isolatedBuildOutput = Join-Path $artifactRoot 'build-bin'
 $publishDirectory = Join-Path $artifactRoot 'publish\win-x64'
-$archivePath = Join-Path $artifactRoot 'HeroTweaker-win-x64.zip'
+$archivePath = Join-Path $artifactRoot 'HeroTweaker-win-x64-update.zip'
 $hashPath = "$archivePath.sha256"
 $env:DOTNET_CLI_HOME = Join-Path $projectRoot '.dotnet-cli'
 $env:NUGET_PACKAGES = Join-Path $projectRoot '.nuget-packages'
@@ -31,6 +31,10 @@ if (Test-Path -LiteralPath $publishDirectory) {
 }
 if (Test-Path -LiteralPath $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
 if (Test-Path -LiteralPath $hashPath) { Remove-Item -LiteralPath $hashPath -Force }
+$legacyArchivePath = Join-Path $artifactRoot 'HeroTweaker-win-x64.zip'
+$legacyHashPath = "$legacyArchivePath.sha256"
+if (Test-Path -LiteralPath $legacyArchivePath) { Remove-Item -LiteralPath $legacyArchivePath -Force }
+if (Test-Path -LiteralPath $legacyHashPath) { Remove-Item -LiteralPath $legacyHashPath -Force }
 
 $publishArgs = @(
     'publish', $projectFile,
@@ -73,7 +77,7 @@ if (-not (Test-Path -LiteralPath $applicationPath -PathType Leaf)) {
 # Archive the directory contents at ZIP root so the updater can safely install a flat app folder.
 Compress-Archive -Path (Join-Path $publishDirectory '*') -DestinationPath $archivePath -CompressionLevel Optimal
 $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content -LiteralPath $hashPath -Value "$hash  HeroTweaker-win-x64.zip" -Encoding ascii
+Set-Content -LiteralPath $hashPath -Value "$hash  HeroTweaker-win-x64-update.zip" -Encoding ascii
 
 $resolvedVersion = $Version
 if ([string]::IsNullOrWhiteSpace($resolvedVersion)) {
@@ -96,7 +100,7 @@ $fileEntries = @(Get-ChildItem -LiteralPath $publishDirectory -Recurse -File | F
 } | Sort-Object path)
 $manifest = [ordered]@{
     version = $versionTag
-    archive = 'HeroTweaker-win-x64.zip'
+    archive = 'HeroTweaker-win-x64-update.zip'
     archiveSha256 = $hash
     files = $fileEntries
 }

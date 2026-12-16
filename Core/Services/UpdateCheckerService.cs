@@ -31,7 +31,8 @@ public static class UpdateCheckerService
 {
     private const string RepoOwner = "krestyan1n";
     private const string RepoName = "HeroTweaker";
-    public const string PackageAssetName = "HeroTweaker-win-x64.zip";
+    public const string PackageAssetName = "HeroTweaker-win-x64-update.zip";
+    private const string LegacyPackageAssetName = "HeroTweaker-win-x64.zip";
     public const string ManifestAssetName = "HeroTweaker-update-manifest.json";
 
     public static string CurrentVersion
@@ -181,7 +182,13 @@ public static class UpdateCheckerService
             }
         }
 
-        var package = FindAsset(root, PackageAssetName);
+        var expectedPackageName = PackageAssetName;
+        var package = FindAsset(root, expectedPackageName);
+        if (package.ValueKind != JsonValueKind.Object && previousChannel)
+        {
+            expectedPackageName = LegacyPackageAssetName;
+            package = FindAsset(root, expectedPackageName);
+        }
         if (package.ValueKind != JsonValueKind.Object)
         {
             return new UpdateCheckResult(true, false, tagName, htmlUrl, body, string.Empty, string.Empty, string.Empty, 0,
@@ -192,7 +199,7 @@ public static class UpdateCheckerService
         var packageName = GetString(package, "name");
         var digestValue = ReadDigest(package);
         var size = TryGetSize(package);
-        bool packageValid = IsTrustedReleaseAssetUrl(packageUrl) && packageName.Equals(PackageAssetName, StringComparison.OrdinalIgnoreCase) &&
+        bool packageValid = IsTrustedReleaseAssetUrl(packageUrl) && packageName.Equals(expectedPackageName, StringComparison.OrdinalIgnoreCase) &&
             size is > 0 and <= 800L * 1024 * 1024 && IsSha256(digestValue);
 
         string manifestUrl = string.Empty;

@@ -3,7 +3,7 @@
 <p align="center"><strong>Локальная инженерная утилита для тонкой настройки, диагностики и обслуживания Windows 10/11.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/krestyan1n/HeroTweaker/releases/tag/v0.9.6.4"><img src="https://img.shields.io/badge/version-0.9.6.4-38BDF8?style=for-the-badge" alt="Версия 0.9.6.4"></a>
+  <a href="https://github.com/krestyan1n/HeroTweaker/releases/tag/v0.9.6.5"><img src="https://img.shields.io/badge/version-0.9.6.5-38BDF8?style=for-the-badge" alt="Версия 0.9.6.5"></a>
   <a href="#системные-требования"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0EA5E9?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11 x64"></a>
   <a href="#сборка-из-исходников"><img src="https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10"></a>
   <a href="#интерфейс"><img src="https://img.shields.io/badge/UI-React%2019%20%2B%20Vite-06B6D4?style=for-the-badge&logo=react&logoColor=white" alt="React 19 + Vite"></a>
@@ -11,7 +11,7 @@
 
 > HeroTweaker не выполняет действия в фоне: операции запускаются пользователем, а изменения реестра и служб фиксируются в истории для последующего отката. Приложение работает с правами администратора и использует собственные диалоги подтверждения.
 
-**Версия 0.9.6.4** — исправление экрана загрузки: WebView2 больше не перекрывает оверлей загрузки до отрисовки интерфейса, а также включает хотфикс запуска WebView2 из 0.9.6.3. Всего 144 обратимых твика, 16 экспериментальных в отдельном списке, единый прогресс-бар для изменений и действий, новый логотип в палитре панелей, управление кэшем DiskTree, читаемое оформление changelog, ускоренное открытие раздела «Экспериментальное» и исправленная обработка удаления BitLocker на защищённых сборках Windows.
+**Версия 0.9.6.5** — исправление самообновления: устранена ошибка, из-за которой после обновления удалялись `index.html` и CSS интерфейса, добавлена проверка файлов после копирования и откат при ошибке. Для версий 0.9.6.3 и 0.9.6.4 обновление нужно один раз установить вручную через setup или portable. Сохранены исправления экрана загрузки и WebView2 из 0.9.6.4 и 0.9.6.3. Всего 144 обратимых твика, 16 экспериментальных в отдельном списке, единый прогресс-бар для изменений и действий, новый логотип в палитре панелей, управление кэшем DiskTree, читаемое оформление changelog, ускоренное открытие раздела «Экспериментальное» и исправленная обработка удаления BitLocker на защищённых сборках Windows.
 
 ---
 
@@ -175,9 +175,9 @@
 ## Установка и запуск
 
 1. Скачайте один из файлов в разделе **Releases**:
-   - `HeroTweaker-0.9.6.4-win-x64-setup.exe` — установщик с выбором папки, ярлыками и штатным деинсталлятором;
-   - `HeroTweaker-0.9.6.4-win-x64-portable.zip` — портативный архив;
-   - `HeroTweaker-win-x64.zip` — ZIP для встроенного автообновления (прикладывается к стабильному релизу).
+   - `HeroTweaker-0.9.6.5-win-x64-setup.exe` — установщик с выбором папки, ярлыками и штатным деинсталлятором;
+   - `HeroTweaker-0.9.6.5-win-x64-portable.zip` — портативный архив;
+   - `HeroTweaker-win-x64-update.zip` — ZIP для встроенного автообновления (прикладывается к стабильному релизу).
 2. Запустите `HeroTweaker.exe`. Релизная сборка self-contained: отдельная установка .NET Runtime не требуется.
 3. Для изменения HKLM, служб, DNS, сетевых параметров и системных компонентов приложение запросит права администратора.
 4. Дополнительные скачивания (WebView2 Runtime, Winget-пакеты, DNS-бенчмарк, поиск драйверов, обновления) требуют интернета.
@@ -212,9 +212,10 @@
 ## Обновления
 
 - Проверка новой версии доступна по кнопке в верхней панели; список изменений отображается до установки.
-- Приложение получает информацию о стабильном GitHub Release и проверяет `HeroTweaker-update-manifest.json`, затем по отдельному нажатию **«Скачать и установить»** загружает `HeroTweaker-win-x64.zip` и сверяет SHA-256 архива и каждого файла с манифестом.
+- Приложение получает информацию о стабильном GitHub Release и проверяет `HeroTweaker-update-manifest.json`, затем по отдельному нажатию **«Скачать и установить»** загружает `HeroTweaker-win-x64-update.zip` и сверяет SHA-256 архива и каждого файла с манифестом.
 - Версию можно пропустить до следующего релиза или вернуться к ней позже; доступна установка предыдущей стабильной версии из списка релизов.
-- Перед заменой создаётся резервная копия; при ошибке выполняется откат файлов.
+- Перед заменой создаётся резервная копия; при ошибке выполняется откат файлов. После копирования каждый файл проверяется по SHA-256.
+- Начиная с 0.9.6.5 пакет автообновления называется `HeroTweaker-win-x64-update.zip`. Версии 0.9.6.3 и 0.9.6.4 не могут безопасно применить автообновление из-за ошибки встроенного updater'а — установите 0.9.6.5 один раз вручную через setup или portable, после чего автообновление снова доступно.
 - Уже установленную версию можно обновить и вручную, распаковав новый ZIP в папку приложения с сохранением пользовательских данных.
 
 ---
@@ -238,28 +239,28 @@ dotnet build HeroTweaker.csproj --no-restore
 ### Полная релизная публикация
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Publish-Release.ps1 -Version 0.9.6.4
+powershell -ExecutionPolicy Bypass -File .\scripts\Publish-Release.ps1 -Version 0.9.6.5
 ```
 
 Скрипт собирает React/Tailwind-интерфейс, публикует self-contained приложение для `win-x64` и создаёт:
 
-- `artifacts\release\HeroTweaker-win-x64.zip`
-- `artifacts\release\HeroTweaker-win-x64.zip.sha256`
+- `artifacts\release\HeroTweaker-win-x64-update.zip`
+- `artifacts\release\HeroTweaker-win-x64-update.zip.sha256`
 
 ### Сборка установщика и портативного архива
 
 После публикации приложения:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Build-Installer.ps1 -Configuration Release -Version 0.9.6.4 -SkipAppBuild
+powershell -ExecutionPolicy Bypass -File .\scripts\Build-Installer.ps1 -Configuration Release -Version 0.9.6.5 -SkipAppBuild
 ```
 
 Скрипт собирает деинсталлятор и установщик с встроенным payload, а также формирует:
 
-- `artifacts\installer\HeroTweaker-0.9.6.4-win-x64-setup.exe`
-- `artifacts\installer\HeroTweaker-0.9.6.4-win-x64-setup.exe.sha256`
-- `artifacts\release\HeroTweaker-0.9.6.4-win-x64-portable.zip`
-- `artifacts\release\HeroTweaker-0.9.6.4-win-x64-portable.zip.sha256`
+- `artifacts\installer\HeroTweaker-0.9.6.5-win-x64-setup.exe`
+- `artifacts\installer\HeroTweaker-0.9.6.5-win-x64-setup.exe.sha256`
+- `artifacts\release\HeroTweaker-0.9.6.5-win-x64-portable.zip`
+- `artifacts\release\HeroTweaker-0.9.6.5-win-x64-portable.zip.sha256`
 
 ---
 
@@ -287,11 +288,11 @@ HeroTweakerLLM/
 
 ## Статус и обратная связь
 
-- Текущая версия: **`0.9.6.4`**.
+- Текущая версия: **`0.9.6.5`**.
 - Релизы и готовые сборки: [GitHub Releases](https://github.com/krestyan1n/HeroTweaker/releases).
 - Проект активно развивается: идеи, сообщения об ошибках и предложения по улучшению приветствуются в [Issues](https://github.com/krestyan1n/HeroTweaker/issues).
 
-> **Переход со старого single-file EXE:** версию `v0.8.9.1` нужно было один раз вручную заменить на файловую публикацию `v0.9.2` или новее. Дальнейшие обновления ZIP-релизов можно устанавливать из приложения по кнопке.
+> **Переход со старых версий:** версию `v0.8.9.1` нужно было один раз вручную заменить на файловую публикацию `v0.9.2` или новее. Версии 0.9.6.3 и 0.9.6.4 также нужно один раз обновить вручную через setup или portable из-за ошибки старого updater'а. Начиная с 0.9.6.5 дальнейшие обновления ZIP-релизов снова устанавливаются из приложения по кнопке.
 
 ---
 

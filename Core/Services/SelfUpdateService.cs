@@ -38,10 +38,16 @@ public static class SelfUpdateService
             $stamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
             Add-Content -LiteralPath $logPath -Value "[$stamp] $Message" -Encoding UTF8
         }
-        function Assert-SafeRelativePath([string]$Path) {
-            if ([string]::IsNullOrWhiteSpace($Path) -or [IO.Path]::IsPathRooted($Path) -or $Path.Contains(':')) { throw "Unsafe update path: $Path" }
-            $parts = $Path.Replace('\','/').Split('/')
+        function Normalize-RelativePath([string]$Path) {
+            if ([string]::IsNullOrWhiteSpace($Path)) { throw "Unsafe update path: $Path" }
+            $normalized = $Path.Replace('\','/')
+            if ($normalized.StartsWith('/') -or [IO.Path]::IsPathRooted($normalized) -or $normalized.Contains(':')) { throw "Unsafe update path: $Path" }
+            $parts = $normalized.Split('/')
             if ($parts | Where-Object { $_ -eq '..' -or $_ -eq '.' -or $_ -eq '' }) { throw "Unsafe update path: $Path" }
+            return $normalized
+        }
+        function Get-InstallPath([string]$Root, [string]$RelativePath) {
+            return (Join-Path $Root ($RelativePath.Replace('/','\')))
         }
         try {
             New-Item -ItemType Directory -Force -Path $DataDirectory, $BackupDirectory | Out-Null
@@ -56,23 +62,26 @@ public static class SelfUpdateService
             $StageDirectory = [IO.Path]::GetFullPath($StageDirectory)
             $newEntries = @((Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json).files)
             if ($newEntries.Count -eq 0) { throw 'Update package manifest is incomplete.' }
-            $newFiles = @($newEntries | ForEach-Object { [string]$_.path })
-            if (-not ($newFiles -contains $ExecutableName)) { throw 'Update package manifest is incomplete.' }
+            $newSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            $newItems = [Collections.Generic.List[object]]::new()
             foreach ($entry in $newEntries) {
-                $entryPath = [string]$entry.path
-                Assert-SafeRelativePath $entryPath
-                $entryHash = ([string]$entry.sha256).ToLowerInvariant()
+                $entryRawPath = if ($entry -is [string]) { [string]$entry } else { [string]$entry.path }
+                $entryPath = Normalize-RelativePath $entryRawPath
+                $entryHash = if ($entry -is [string]) { '' } else { ([string]$entry.sha256).ToLowerInvariant() }
                 if ($entryHash -notmatch '^[0-9a-f]{64}$') { throw "Invalid hash in update manifest: $entryPath" }
+                if (-not $newSet.Add($entryPath)) { throw "Duplicate path in update manifest: $entryPath" }
+                $newItems.Add([pscustomobject]@{ path = $entryPath; sha256 = $entryHash })
             }
+            if (-not $newSet.Contains($ExecutableName)) { throw 'Update package manifest is incomplete.' }
 
             $installedManifest = Join-Path $DataDirectory 'installed-files.json'
             $oldSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-            [void]$oldSet.Add($ExecutableName)
+            [void]$oldSet.Add((Normalize-RelativePath $ExecutableName))
             if (Test-Path -LiteralPath $installedManifest) {
                 $oldFiles = @((Get-Content -LiteralPath $installedManifest -Raw -Encoding UTF8 | ConvertFrom-Json).files)
                 foreach ($oldEntry in $oldFiles) {
-                    $oldPath = if ($oldEntry -is [string]) { [string]$oldEntry } else { [string]$oldEntry.path }
-                    Assert-SafeRelativePath $oldPath
+                    $oldRawPath = if ($oldEntry -is [string]) { [string]$oldEntry } else { [string]$oldEntry.path }
+                    $oldPath = Normalize-RelativePath $oldRawPath
                     [void]$oldSet.Add($oldPath)
                 }
                 Copy-Item -LiteralPath $installedManifest -Destination (Join-Path $BackupDirectory 'installed-files.json') -Force
@@ -82,47 +91,47 @@ public static class SelfUpdateService
             if (Test-Path -LiteralPath $uiDirectory -PathType Container) {
                 foreach ($uiFile in (Get-ChildItem -LiteralPath $uiDirectory -Recurse -File)) {
                     $relative = $uiFile.FullName.Substring($installRoot.Length).TrimStart([char[]]@('\','/'))
-                    Assert-SafeRelativePath $relative
+                    $relative = Normalize-RelativePath $relative
                     [void]$oldSet.Add($relative)
                 }
             }
-            $newSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-            foreach ($file in $newFiles) { [void]$newSet.Add([string]$file) }
             $backupSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             foreach ($file in $oldSet) { [void]$backupSet.Add($file) }
-            foreach ($file in $newFiles) {
-                if (Test-Path -LiteralPath (Join-Path $InstallDirectory ([string]$file)) -PathType Leaf) { [void]$backupSet.Add([string]$file) }
+            foreach ($file in $newSet) {
+                if (Test-Path -LiteralPath (Get-InstallPath $InstallDirectory $file) -PathType Leaf) { [void]$backupSet.Add($file) }
             }
             foreach ($file in $backupSet) {
-                $source = Join-Path $InstallDirectory $file
+                $source = Get-InstallPath $InstallDirectory $file
                 if (Test-Path -LiteralPath $source -PathType Leaf) {
-                    $backup = Join-Path $BackupDirectory $file
+                    $backup = Get-InstallPath $BackupDirectory $file
                     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $backup) | Out-Null
                     Copy-Item -LiteralPath $source -Destination $backup -Force
                 }
             }
 
             try {
-                foreach ($entry in $newEntries) {
-                    $file = [string]$entry.path
-                    $source = Join-Path $StageDirectory $file
+                foreach ($item in $newItems) {
+                    $file = $item.path
+                    $source = Get-InstallPath $StageDirectory $file
                     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing staged file: $file" }
                     $actualHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
-                    if ($actualHash -ne ([string]$entry.sha256).ToLowerInvariant()) { throw "Hash mismatch for staged file: $file" }
-                    $destination = Join-Path $InstallDirectory $file
+                    if ($actualHash -ne $item.sha256) { throw "Hash mismatch for staged file: $file" }
+                    $destination = Get-InstallPath $InstallDirectory $file
                     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
                     Copy-Item -LiteralPath $source -Destination $destination -Force
+                    $destinationHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if ($destinationHash -ne $item.sha256) { throw "Hash mismatch after installing file: $file" }
                 }
 
                 foreach ($file in $oldSet) {
                     if (-not $newSet.Contains($file)) {
-                        $obsolete = Join-Path $InstallDirectory $file
+                        $obsolete = Get-InstallPath $InstallDirectory $file
                         if (Test-Path -LiteralPath $obsolete -PathType Leaf) { Remove-Item -LiteralPath $obsolete -Force }
                     }
                 }
 
                 $manifestTemp = "$installedManifest.tmp"
-                [IO.File]::WriteAllText($manifestTemp, (ConvertTo-Json -InputObject @{ files = @($newEntries) } -Depth 5), [Text.UTF8Encoding]::new($false))
+                [IO.File]::WriteAllText($manifestTemp, (ConvertTo-Json -InputObject @{ files = @($newItems) } -Depth 5), [Text.UTF8Encoding]::new($false))
                 Move-Item -LiteralPath $manifestTemp -Destination $installedManifest -Force
                 $appPath = Join-Path $InstallDirectory $ExecutableName
                 if (-not (Test-Path -LiteralPath $appPath -PathType Leaf)) { throw 'Updated executable is missing.' }
@@ -135,14 +144,14 @@ public static class SelfUpdateService
             catch {
                 $updateError = $_.Exception.Message
                 Write-UpdateLog "Update failed; restoring backup. $updateError"
-                foreach ($file in $newFiles) {
-                    $destination = Join-Path $InstallDirectory ([string]$file)
+                foreach ($file in $newSet) {
+                    $destination = Get-InstallPath $InstallDirectory $file
                     if (Test-Path -LiteralPath $destination -PathType Leaf) { Remove-Item -LiteralPath $destination -Force -ErrorAction SilentlyContinue }
                 }
                 foreach ($file in $backupSet) {
-                    $backup = Join-Path $BackupDirectory $file
+                    $backup = Get-InstallPath $BackupDirectory $file
                     if (Test-Path -LiteralPath $backup -PathType Leaf) {
-                        $destination = Join-Path $InstallDirectory $file
+                        $destination = Get-InstallPath $InstallDirectory $file
                         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
                         Copy-Item -LiteralPath $backup -Destination $destination -Force
                     }

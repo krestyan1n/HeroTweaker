@@ -137,8 +137,21 @@ public partial class WebShellWindow : Window
         AppWebView.Visibility = Visibility.Hidden;
         try
         {
-            if (!Directory.Exists(Path.Combine(UiDirectory, "assets")))
+            var indexFile = Path.Combine(UiDirectory, "index.html");
+            var assetsDirectory = Path.Combine(UiDirectory, "assets");
+            if (!Directory.Exists(assetsDirectory) || !File.Exists(indexFile))
                 throw new DirectoryNotFoundException($"Не найдены файлы интерфейса: {UiDirectory}");
+
+            var referencedAssets = System.Text.RegularExpressions.Regex.Matches(
+                File.ReadAllText(indexFile),
+                "(?:src|href)=\"(?<path>(?:\\./|/)?assets/[^\"]+)\"");
+            if (referencedAssets.Count == 0 || referencedAssets.Cast<System.Text.RegularExpressions.Match>().Any(match =>
+            {
+                var relative = match.Groups["path"].Value.TrimStart('/');
+                if (relative.StartsWith("./", StringComparison.Ordinal)) relative = relative.Substring(2);
+                return !File.Exists(Path.Combine(UiDirectory, relative.Replace('/', Path.DirectorySeparatorChar)));
+            }))
+                throw new DirectoryNotFoundException($"Файлы интерфейса неполные: {UiDirectory}");
 
             if (!WebView2RuntimeInstaller.TryGetInstalledVersion(out var runtimeVersion))
             {
