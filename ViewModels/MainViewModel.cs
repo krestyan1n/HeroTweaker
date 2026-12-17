@@ -8,6 +8,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Data;
@@ -377,6 +378,8 @@ public class MainViewModel : ObservableObject
     public FrameTimeBenchmarkResult? BenchmarkAfter { get => _benchmarkAfter; private set => SetField(ref _benchmarkAfter, value); }
     private FrameTimeBenchmarkResult? _benchmarkAutoResult;
     public FrameTimeBenchmarkResult? BenchmarkAutoResult { get => _benchmarkAutoResult; private set => SetField(ref _benchmarkAutoResult, value); }
+    private BenchmarkOverheadTestResult? _benchmarkOverheadTest;
+    public BenchmarkOverheadTestResult? BenchmarkOverheadTest { get => _benchmarkOverheadTest; private set => SetField(ref _benchmarkOverheadTest, value); }
     public bool HasBenchmarkBaseline => BenchmarkBaseline != null;
     public bool HasBenchmarkAfter => BenchmarkAfter != null;
     public bool HasBenchmarkComparison => BenchmarkBaseline != null && BenchmarkAfter != null;
@@ -2419,6 +2422,108 @@ public class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Контрольный сценарий из трёх серий по 60 секунд:
+    /// 1) обычный захват с UI и телеметрией; 2) свёрнутое окно, UI-опрос остановлен;
+    /// 3) только PresentMon (телеметрия и UI-обновления отключены).
+    /// </summary>
+    public async Task RunBenchmarkOverheadTestAsync(int processId, Func<string, Task>? onPhase = null, IProgress<BenchmarkTelemetrySample>? telemetryProgress = null, CancellationToken cancellationToken = default)
+    {
+        if (IsBenchmarkCapturing) return;
+        var process = FrameTimeBenchmarkService.GetRunningProcess(processId) ?? FrameTimeBenchmarkService.GetRunningProcesses()
+            .FirstOrDefault(candidate => candidate.ProcessId == processId);
+        if (process == null)
+        {
+            BenchmarkStatus = "Выбранное приложение больше не запущено. Обновите список процессов.";
+            return;
+        }
+
+        var outputFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HeroTweaker", "Benchmarks");
+        Directory.CreateDirectory(outputFolder);
+        var safeName = string.Concat(process.Name.Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        const int seriesSeconds = 60;
+
+        IsBenchmarkCapturing = true;
+        bool phaseRestored = false;
+        try
+        {
+            BenchmarkStatus = "Серия 1 из 3: HeroTweaker открыт, UI и телеметрия работают. Через 5 секунд начнётся захват на 60 секунд.";
+            if (onPhase != null) await onPhase("normal");
+            var normal = await FrameTimeBenchmarkService.CaptureAsync(
+                process.ProcessId, Path.Combine(outputFolder, $"{safeName}-overhead-normal-{stamp}.csv"),
+                seriesSeconds, ActiveGpuAdapter?.Name, telemetryProgress, cancellationToken, collectTelemetry: true);
+
+            BenchmarkStatus = "Серия 2 из 3: окно свёрнуто, UI-опрос и живые графики остановлены, телеметрия продолжает собираться.";
+            if (onPhase != null) await onPhase("minimized");
+            var minimized = await FrameTimeBenchmarkService.CaptureAsync(
+                process.ProcessId, Path.Combine(outputFolder, $"{safeName}-overhead-minimized-{stamp}.csv"),
+                seriesSeconds, ActiveGpuAdapter?.Name, telemetryProgress, cancellationToken, collectTelemetry: true);
+
+            BenchmarkStatus = "Серия 3 из 3: только PresentMon — телеметрия, UI-опрос и живые графики отключены.";
+            if (onPhase != null) await onPhase("presentmon");
+            var presentMonOnly = await FrameTimeBenchmarkService.CaptureAsync(
+                process.ProcessId, Path.Combine(outputFolder, $"{safeName}-overhead-presentmon-{stamp}.csv"),
+                seriesSeconds, ActiveGpuAdapter?.Name, null, cancellationToken, collectTelemetry: false);
+
+            if (onPhase != null)
+            {
+                phaseRestored = true;
+                await onPhase("restore");
+            }
+
+            BenchmarkOverheadTest = BuildBenchmarkOverheadTest(normal, minimized, presentMonOnly);
+            SaveBenchmarkResults();
+            BenchmarkStatus = BenchmarkOverheadTest.SummaryText;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            BenchmarkStatus = "Проверка нагрузки HeroTweaker отменена.";
+        }
+        catch (Exception ex)
+        {
+            BenchmarkStatus = $"Проверка нагрузки не выполнена: {ex.Message}";
+        }
+        finally
+        {
+            if (!phaseRestored && onPhase != null)
+            {
+                try { await onPhase("restore"); } catch { }
+            }
+            IsBenchmarkCapturing = false;
+        }
+    }
+
+    private static BenchmarkOverheadTestResult BuildBenchmarkOverheadTest(
+        FrameTimeBenchmarkResult normal,
+        FrameTimeBenchmarkResult minimized,
+        FrameTimeBenchmarkResult presentMonOnly)
+    {
+        double fpsDelta = presentMonOnly.AverageFps > 0
+            ? (presentMonOnly.AverageFps - normal.AverageFps) / presentMonOnly.AverageFps * 100d
+            : 0;
+        double lowDelta = presentMonOnly.OnePercentLowFps > 0
+            ? (presentMonOnly.OnePercentLowFps - normal.OnePercentLowFps) / presentMonOnly.OnePercentLowFps * 100d
+            : 0;
+        bool noticeable = fpsDelta >= 3.0 || lowDelta >= 5.0;
+        string impact = noticeable
+            ? "Вклад HeroTweaker заметен: при обычном захвате FPS/1% low ниже, чем в режиме «только PresentMon». На время захвата стоит приостанавливать фоновый UI-опрос и живые графики."
+            : "Вклад HeroTweaker в пределах погрешности: разница между обычным захватом и режимом «только PresentMon» менее 3% по FPS и 5% по 1% low.";
+        string summary =
+            $"Серия 1 (UI + телеметрия): {normal.AverageFps:F1} FPS, 1% low {normal.OnePercentLowFps:F1}; " +
+            $"серия 2 (свёрнуто, UI остановлен): {minimized.AverageFps:F1} FPS, 1% low {minimized.OnePercentLowFps:F1}; " +
+            $"серия 3 (только PresentMon): {presentMonOnly.AverageFps:F1} FPS, 1% low {presentMonOnly.OnePercentLowFps:F1}. " +
+            $"Разница 3 → 1: {fpsDelta:+0.0;-0.0;0.0}% FPS, {lowDelta:+0.0;-0.0;0.0}% 1% low. {impact}";
+        return new BenchmarkOverheadTestResult
+        {
+            Normal = normal,
+            Minimized = minimized,
+            PresentMonOnly = presentMonOnly,
+            SummaryText = summary,
+            NoticeableImpact = noticeable
+        };
+    }
+
     private static string BenchmarkResultsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HeroTweaker", "Benchmarks", "comparison.json");
 
     private void LoadBenchmarkResults()
@@ -2432,6 +2537,7 @@ public class MainViewModel : ObservableObject
             BenchmarkBaseline = stored.Baseline;
             BenchmarkAfter = stored.After;
             BenchmarkAutoResult = stored.AutoResult;
+            BenchmarkOverheadTest = stored.OverheadTest;
             OnPropertyChanged(nameof(HasBenchmarkBaseline));
             OnPropertyChanged(nameof(HasBenchmarkAfter));
             OnPropertyChanged(nameof(HasBenchmarkComparison));
@@ -2448,12 +2554,16 @@ public class MainViewModel : ObservableObject
         {
             var path = BenchmarkResultsPath;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(new StoredBenchmarkResults(BenchmarkBaseline, BenchmarkAfter, BenchmarkAutoResult), new JsonSerializerOptions { WriteIndented = true }));
+            var json = JsonSerializer.Serialize(new StoredBenchmarkResults(BenchmarkBaseline, BenchmarkAfter, BenchmarkAutoResult, BenchmarkOverheadTest), new JsonSerializerOptions { WriteIndented = true });
+            string tempPath = path + ".tmp";
+            File.WriteAllText(tempPath, json, new UTF8Encoding(false));
+            if (File.Exists(path)) File.Replace(tempPath, path, null, ignoreMetadataErrors: true);
+            else File.Move(tempPath, path);
         }
         catch { /* Сам захват важнее необязательного файла сравнения. */ }
     }
 
-    private sealed record StoredBenchmarkResults(FrameTimeBenchmarkResult? Baseline, FrameTimeBenchmarkResult? After, FrameTimeBenchmarkResult? AutoResult = null);
+    private sealed record StoredBenchmarkResults(FrameTimeBenchmarkResult? Baseline, FrameTimeBenchmarkResult? After, FrameTimeBenchmarkResult? AutoResult = null, BenchmarkOverheadTestResult? OverheadTest = null);
 
     private void ExecuteRemoveGpuGameProfile(object? parameter)
     {
@@ -4502,6 +4612,234 @@ public class MainViewModel : ObservableObject
             MessageBox.Show($"Не удалось импортировать настройки: {ex.Message}", "Импорт настроек", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
+
+    /// <summary>Экспорт журнала транзакций (аудит) в Markdown или JSON.</summary>
+    public async Task ExportJournalAsync()
+    {
+        if (IsGlobalBusy) return;
+        try
+        {
+            var records = TransactionManager.GetHistory().ToList();
+            if (records.Count == 0)
+            {
+                NotifyUser("Журнал транзакций пуст — экспортировать нечего.", "warning");
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "Экспорт журнала транзакций",
+                Filter = "Markdown (*.md)|*.md|JSON (*.json)|*.json",
+                FileName = $"HeroTweaker-журнал-{DateTime.Now:yyyyMMdd-HHmm}.md",
+                DefaultExt = ".md",
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            bool asMarkdown = dialog.FileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) == false;
+            string content = asMarkdown ? BuildJournalMarkdown(records) : BuildJournalJson(records);
+            await File.WriteAllTextAsync(dialog.FileName, content, new UTF8Encoding(false));
+            NotifyUser($"Журнал экспортирован: {records.Count} записей.", "success");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Не удалось экспортировать журнал: {ex.Message}", "Экспорт журнала", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static string BuildJournalMarkdown(List<TransactionRecord> records)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# Журнал транзакций HeroTweaker");
+        sb.AppendLine($"Экспортировано: {DateTime.Now:dd.MM.yyyy HH:mm} · записей: {records.Count}");
+        sb.AppendLine();
+        sb.AppendLine("| Дата (локальная) | Твик | Категория | Действие | Снимков |");
+        sb.AppendLine("|---|---|---|---|---|");
+        foreach (var r in records)
+        {
+            string action = r.IsRolledBack ? "Откачен" : (r.IsApplied ? "Применен" : "Изменён");
+            sb.AppendLine($"| {r.Timestamp.ToLocalTime():dd.MM.yyyy HH:mm} | {EscapeMd(r.TweakName)} | {EscapeMd(r.Category)} | {action} | {r.Snapshots.Count} |");
+        }
+        return sb.ToString();
+    }
+
+    private static string BuildJournalJson(List<TransactionRecord> records)
+        => JsonSerializer.Serialize(records, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+
+    /// <summary>Экспорт истории проверок и восстановлений дрейфа.</summary>
+    public async Task ExportDriftReportAsync()
+    {
+        if (IsGlobalBusy) return;
+        try
+        {
+            EnsureDriftStateLoaded();
+            var sessions = _driftState.Sessions ?? new List<DriftSessionRecord>();
+            if (sessions.Count == 0 && _driftState.ExpectedTweakIds.Count == 0)
+            {
+                NotifyUser("История дрейфа пуста — экспортировать нечего.", "warning");
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "Экспорт истории дрейфа",
+                Filter = "Markdown (*.md)|*.md|JSON (*.json)|*.json",
+                FileName = $"HeroTweaker-дрейф-{DateTime.Now:yyyyMMdd-HHmm}.md",
+                DefaultExt = ".md",
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            bool asMarkdown = dialog.FileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) == false;
+            string content = asMarkdown ? BuildDriftMarkdown(sessions) : BuildDriftJson();
+            await File.WriteAllTextAsync(dialog.FileName, content, new UTF8Encoding(false));
+            NotifyUser($"История дрейфа экспортирована: сессий — {sessions.Count}.", "success");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Не удалось экспортировать историю дрейфа: {ex.Message}", "Экспорт дрейфа", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private string BuildDriftMarkdown(List<DriftSessionRecord> sessions)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# История дрейфа настроек HeroTweaker");
+        sb.AppendLine($"Экспортировано: {DateTime.Now:dd.MM.yyyy HH:mm}");
+        sb.AppendLine();
+        sb.AppendLine($"Твиков в защите (ожидаемое состояние): **{_driftState.ExpectedTweakIds.Count}**");
+        sb.AppendLine($"Последняя проверка: {(_driftState.LastCheck.HasValue ? _driftState.LastCheck.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "—")}");
+        sb.AppendLine();
+        sb.AppendLine("## Сессии проверки");
+        if (sessions.Count == 0)
+        {
+            sb.AppendLine("Проверок ещё не было.");
+        }
+        else
+        {
+            sb.AppendLine();
+            sb.AppendLine("| Дата | Найдено сбросов | Восстановлено | Статус |");
+            sb.AppendLine("|---|---|---|---|");
+            foreach (var s in sessions.OrderByDescending(x => x.Timestamp))
+            {
+                sb.AppendLine($"| {s.Timestamp.ToLocalTime():dd.MM.yyyy HH:mm} | {s.FoundCount} | {s.RestoredCount} | {EscapeMd(s.Status)} |");
+            }
+        }
+        return sb.ToString();
+    }
+
+    private string BuildDriftJson()
+        => JsonSerializer.Serialize(_driftState, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+
+    /// <summary>Экспорт сравнения бенчмарка «до/после» в Markdown или JSON.</summary>
+    public async Task ExportBenchmarkReportAsync()
+    {
+        if (IsGlobalBusy) return;
+        try
+        {
+            if (BenchmarkBaseline == null)
+            {
+                NotifyUser("Сначала снимите исходный замер бенчмарка.", "warning");
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "Экспорт сравнения бенчмарка",
+                Filter = "Markdown (*.md)|*.md|JSON (*.json)|*.json",
+                FileName = $"HeroTweaker-бенчмарк-{DateTime.Now:yyyyMMdd-HHmm}.md",
+                DefaultExt = ".md",
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            bool asMarkdown = dialog.FileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) == false;
+            string content = asMarkdown ? BuildBenchmarkMarkdown() : BuildBenchmarkJson();
+            await File.WriteAllTextAsync(dialog.FileName, content, new UTF8Encoding(false));
+            NotifyUser("Сравнение бенчмарка экспортировано.", "success");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Не удалось экспортировать бенчмарк: {ex.Message}", "Экспорт бенчмарка", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private string BuildBenchmarkMarkdown()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# Сравнение производительности HeroTweaker");
+        sb.AppendLine($"Экспортировано: {DateTime.Now:dd.MM.yyyy HH:mm}");
+
+        if (BenchmarkBaseline != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## Замер «до изменений»");
+            AppendBenchmarkResult(sb, BenchmarkBaseline);
+        }
+        if (BenchmarkAfter != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## Замер «после изменений»");
+            AppendBenchmarkResult(sb, BenchmarkAfter);
+        }
+        if (BenchmarkBaseline != null && BenchmarkAfter != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## Сравнение");
+            sb.AppendLine($"**Средний FPS:** {BenchmarkBaseline.AverageFps:F1} → {BenchmarkAfter.AverageFps:F1} (Δ {BenchmarkAfter.AverageFps - BenchmarkBaseline.AverageFps:+0.0;-0.0;0.0} FPS)");
+            sb.AppendLine($"**1% low FPS:** {BenchmarkBaseline.OnePercentLowFps:F1} → {BenchmarkAfter.OnePercentLowFps:F1}");
+            sb.AppendLine($"**Вероятная причина:** {BenchmarkAfter.PrimaryDiagnosis ?? "—"}");
+            if (!string.IsNullOrEmpty(BenchmarkComparisonWarnings))
+            {
+                sb.AppendLine();
+                sb.AppendLine("### Предупреждения о сопоставимости");
+                sb.AppendLine(BenchmarkComparisonWarnings);
+            }
+            if (BenchmarkAfter.Recommendations != null && BenchmarkAfter.Recommendations.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("### Как исправить или проверить");
+                foreach (var rec in BenchmarkAfter.Recommendations)
+                {
+                    sb.AppendLine($"- **{EscapeMd(rec.Title)}**: {EscapeMd(rec.Details)}");
+                }
+            }
+        }
+        return sb.ToString();
+    }
+
+    private void AppendBenchmarkResult(StringBuilder sb, FrameTimeBenchmarkResult r)
+    {
+        sb.AppendLine($"**Приложение:** {r.ExecutableName ?? "—"} · **дата:** {r.CapturedAtLocal:dd.MM.yyyy HH:mm}");
+        sb.AppendLine($"- Средний FPS: {r.AverageFps:F1}");
+        sb.AppendLine($"- 1% low FPS: {r.OnePercentLowFps:F1}");
+        sb.AppendLine($"- 0.1% low FPS: {r.PointOnePercentLowFps:F1}");
+        sb.AppendLine($"- Среднее время кадра: {r.AverageFrameTimeMs:F2} мс");
+        sb.AppendLine($"- P99 времени кадра: {r.P99FrameTimeMs:F2} мс");
+        if (r.TelemetrySampleCount > 0)
+        {
+            sb.AppendLine($"- CPU игры: {r.AverageGameCpuPercent:F1}% · RAM игры: {r.AverageGameWorkingSetMb:F0} МБ");
+            sb.AppendLine($"- CPU системы: {r.AverageSystemCpuPercent:F1}% · RAM системы: {r.AverageSystemUsedMemoryGb:F1} ГБ");
+            sb.AppendLine($"- Загрузка GPU: {r.AverageGpuLoadPercent:F1}% · температура: {r.AverageGpuTemperatureC:F1} °C · мощность: {r.AverageGpuPowerWatts:F0} Вт");
+        }
+        if (r.AverageHeroCpuPercent.HasValue || r.AverageHeroRamMb.HasValue)
+        {
+            sb.AppendLine($"- HeroTweaker: ЦП ср. {r.AverageHeroCpuPercent:F1}% / пик {r.PeakHeroCpuPercent:F1}% · ОЗУ ср. {r.AverageHeroRamMb:F0} МБ / пик {r.PeakHeroRamMb:F0} МБ · потоков {r.AverageHeroThreads:F1} (пик {r.PeakHeroThreads})");
+        }
+        if (!string.IsNullOrEmpty(r.PrimaryDiagnosis))
+            sb.AppendLine($"- Вероятная причина: {EscapeMd(r.PrimaryDiagnosis)}");
+    }
+
+    private string BuildBenchmarkJson()
+        => JsonSerializer.Serialize(
+            new { baseline = BenchmarkBaseline, after = BenchmarkAfter, auto = BenchmarkAutoResult },
+            new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+
+    private static string EscapeMd(string value)
+        => (value ?? string.Empty).Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ");
 
     public void EnsureDriftStateLoaded()
     {

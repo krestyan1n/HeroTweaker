@@ -27,7 +27,7 @@ public static class DiskCleanupService
             new() { Id = "gpu_shaders", Title = "Кэш шейдеров GPU (DirectX, NVIDIA, AMD)", Description = "Скомпилированные шейдеры игр. Удаление устраняет статтеры при багах кэша.", IconGlyph = "🎮", Risk = RiskLevel.Safe, IsSelected = true },
             new() { Id = "wu_cache", Title = "Загрузки Центра обновления Windows", Description = "Уже установленные пакеты обновлений из папки SoftwareDistribution.", IconGlyph = "🔄", Risk = RiskLevel.Safe, IsSelected = true },
             new() { Id = "crash_dumps", Title = "Системные дампы сбоев и отчеты WER", Description = "Файлы аварийных дампов памяти (Memory Dumps) и логи ошибок Windows.", IconGlyph = "💥", Risk = RiskLevel.Safe, IsSelected = true },
-            new() { Id = "thumb_cache", Title = "Кэш эскизов Проводника (Thumbnails)", Description = "База предварительного просмотра картинок и видео в проводнике.", IconGlyph = "🖼️", Risk = RiskLevel.Safe, IsSelected = false },
+            new() { Id = "thumb_cache", Title = "Кэш эскизов Проводника (Thumbnails)", Description = "База предварительного просмотра картинок и видео (thumbcache). Кэш иконок Windows не затрагивается.", IconGlyph = "🖼️", Risk = RiskLevel.Safe, IsSelected = false },
             new() { Id = "recycle_bin", Title = "Корзина Windows", Description = "Удаленные файлы со всех локальных дисков системы.", IconGlyph = "🗑️", Risk = RiskLevel.Safe, IsSelected = true },
         };
     }
@@ -49,7 +49,7 @@ public static class DiskCleanupService
                     var di = new DirectoryInfo(dir);
                     try
                     {
-                        foreach (var fi in di.EnumerateFiles("*", SearchOption.AllDirectories))
+                        foreach (var fi in EnumerateCategoryFiles(di, cat.Id))
                         {
                             try
                             {
@@ -113,7 +113,7 @@ public static class DiskCleanupService
 
                     var di = new DirectoryInfo(dir);
 
-                    foreach (var fi in di.EnumerateFiles("*", SearchOption.AllDirectories))
+                    foreach (var fi in EnumerateCategoryFiles(di, cat.Id))
                     {
                         try
                         {
@@ -125,9 +125,12 @@ public static class DiskCleanupService
                         catch { }
                     }
 
-                    foreach (var sub in di.EnumerateDirectories("*", SearchOption.TopDirectoryOnly))
+                    if (cat.Id != "thumb_cache")
                     {
-                        try { sub.Delete(true); } catch { }
+                        foreach (var sub in di.EnumerateDirectories("*", SearchOption.TopDirectoryOnly))
+                        {
+                            try { sub.Delete(true); } catch { }
+                        }
                     }
                 }
 
@@ -179,5 +182,16 @@ public static class DiskCleanupService
         }
 
         return list;
+    }
+
+    /// <summary>
+    /// Для кэша эскизов удаляются только thumbcache_*.db: iconcache_*.db в той же папке
+    /// хранит значки дисков и приложений, и его удаление ломает их отображение до перестройки кэша.
+    /// </summary>
+    private static IEnumerable<FileInfo> EnumerateCategoryFiles(DirectoryInfo directory, string categoryId)
+    {
+        if (categoryId == "thumb_cache")
+            return directory.EnumerateFiles("thumbcache_*.db", SearchOption.TopDirectoryOnly);
+        return directory.EnumerateFiles("*", SearchOption.AllDirectories);
     }
 }

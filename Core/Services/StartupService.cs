@@ -13,6 +13,8 @@ public static class StartupService
 {
     private const string ApprovedRunPathUser = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     private const string ApprovedRunPathMachine = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    private const string ApprovedRun32PathUser = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32";
+    private const string ApprovedRun32PathMachine = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32";
 
     public static async Task<List<StartupItemModel>> GetStartupItemsAsync()
     {
@@ -21,15 +23,20 @@ public static class StartupService
             var items = new List<StartupItemModel>();
 
             // 1. HKCU Run
-            ScanRegistryRun(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Run", items, true);
+            ScanRegistryRun(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Run", items, true, ApprovedRunPathUser, "Реестр (User Run)");
 
             // 2. HKLM Run
-            ScanRegistryRun(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", items, false);
+            ScanRegistryRun(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", items, false, ApprovedRunPathMachine, "Реестр (System Run)");
 
-            // 3. HKLM WOW6432Node Run
-            ScanRegistryRun(RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", items, false);
+            // 3. HKLM WOW6432Node Run (32-битные записи — отдельный раздел StartupApproved\Run32)
+            ScanRegistryRun(RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", items, false, ApprovedRun32PathMachine, "Реестр (System Run 32-бит)");
 
-            // 4. Папки Startup
+            // 4. RunOnce (User и System + 32-бит)
+            ScanRegistryRun(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\RunOnce", items, true, ApprovedRunPathUser, "Реестр (User RunOnce)");
+            ScanRegistryRun(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", items, false, ApprovedRunPathMachine, "Реестр (System RunOnce)");
+            ScanRegistryRun(RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce", items, false, ApprovedRun32PathMachine, "Реестр (System RunOnce 32-бит)");
+
+            // 5. Папки Startup
             ScanFolderStartup(Environment.GetFolderPath(Environment.SpecialFolder.Startup), items, true);
             ScanFolderStartup(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), items, false);
 
@@ -39,7 +46,7 @@ public static class StartupService
         });
     }
 
-    private static void ScanRegistryRun(RegistryHive hive, string path, List<StartupItemModel> list, bool isCurrentUser)
+    private static void ScanRegistryRun(RegistryHive hive, string path, List<StartupItemModel> list, bool isCurrentUser, string approvedPath, string locationLabel)
     {
         try
         {
@@ -47,7 +54,6 @@ public static class StartupService
             using var key = baseKey.OpenSubKey(path);
             if (key == null) return;
 
-            string approvedPath = isCurrentUser ? ApprovedRunPathUser : ApprovedRunPathMachine;
             using var approvedKey = baseKey.OpenSubKey(approvedPath);
 
             foreach (var valName in key.GetValueNames())
@@ -55,8 +61,9 @@ public static class StartupService
                 if (string.IsNullOrWhiteSpace(valName)) continue;
 
                 string command = key.GetValue(valName)?.ToString() ?? string.Empty;
-                bool isEnabled = true;
+                if (string.IsNullOrWhiteSpace(command)) continue;
 
+                bool isEnabled = true;
                 if (approvedKey != null)
                 {
                     var approvedVal = approvedKey.GetValue(valName) as byte[];
@@ -71,7 +78,7 @@ public static class StartupService
                     Id = $"{hive}_{path}_{valName}",
                     Name = valName,
                     Command = command,
-                    Location = isCurrentUser ? "Реестр (User Run)" : "Реестр (System Run)",
+                    Location = locationLabel,
                     RegistryKeyPath = path,
                     IsRegistry = true,
                     IsCurrentUser = isCurrentUser,
@@ -80,7 +87,9 @@ public static class StartupService
                     Publisher = ExtractPublisher(command)
                 };
 
-                if (!list.Any(i => i.Name.Equals(valName, StringComparison.OrdinalIgnoreCase) && i.Command.Equals(command, StringComparison.OrdinalIgnoreCase)))
+                if (!list.Any(i => i.Name.Equals(valName, StringComparison.OrdinalIgnoreCase)
+                    && i.Command.Equals(command, StringComparison.OrdinalIgnoreCase)
+                    && i.Location.Equals(locationLabel, StringComparison.OrdinalIgnoreCase)))
                 {
                     list.Add(item);
                 }
@@ -98,26 +107,40 @@ public static class StartupService
             var di = new DirectoryInfo(folderPath);
             foreach (var file in di.EnumerateFiles())
             {
-                if (file.Extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase) ||
-                    file.Extension.Equals(".url", StringComparison.OrdinalIgnoreCase) ||
-                    file.Extension.Equals(".bat", StringComparison.OrdinalIgnoreCase))
-                {
-                    bool isEnabled = !file.Name.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase);
-                    string name = Path.GetFileNameWithoutExtension(file.Name.Replace(".disabled", ""));
+                string fileName = file.Name;
 
-                    list.Add(new StartupItemModel
-                    {
-                        Id = file.FullName,
-                        Name = name,
-                        Command = file.FullName,
-                        Location = isUser ? "Папка автозагрузки (User)" : "Папка автозагрузки (All Users)",
-                        IsRegistry = false,
-                        ShortcutFilePath = file.FullName,
-                        IsEnabled = isEnabled,
-                        Impact = StartupImpact.Medium,
-                        Publisher = "Локальный ярлык"
-                    });
+                // Отключённый ярлык носит суффикс ".lnk.disabled" / ".url.disabled" / ".bat.disabled",
+                // поэтому отсекаем этот суффикс, оставляя возможность повторно включить элемент.
+                string baseName = fileName;
+                bool isDisabled = false;
+                if (fileName.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase))
+                {
+                    baseName = fileName.Substring(0, fileName.Length - ".disabled".Length);
+                    isDisabled = true;
                 }
+
+                string ext = Path.GetExtension(baseName);
+                if (!ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase) &&
+                    !ext.Equals(".url", StringComparison.OrdinalIgnoreCase) &&
+                    !ext.Equals(".bat", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string name = Path.GetFileNameWithoutExtension(baseName);
+
+                list.Add(new StartupItemModel
+                {
+                    Id = file.FullName,
+                    Name = name,
+                    Command = file.FullName,
+                    Location = isUser ? "Папка автозагрузки (User)" : "Папка автозагрузки (All Users)",
+                    IsRegistry = false,
+                    ShortcutFilePath = file.FullName,
+                    IsEnabled = !isDisabled,
+                    Impact = StartupImpact.Medium,
+                    Publisher = "Локальный ярлык"
+                });
             }
         }
         catch { }
@@ -130,7 +153,7 @@ public static class StartupService
             if (item.IsRegistry)
             {
                 var hive = item.IsCurrentUser ? RegistryHive.CurrentUser : RegistryHive.LocalMachine;
-                string approvedPath = item.IsCurrentUser ? ApprovedRunPathUser : ApprovedRunPathMachine;
+                string approvedPath = GetApprovedRunPath(item);
 
                 using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Default);
                 using var approvedKey = baseKey.CreateSubKey(approvedPath);
@@ -146,7 +169,7 @@ public static class StartupService
             {
                 if (enable && item.ShortcutFilePath.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase))
                 {
-                    string newPath = item.ShortcutFilePath.Substring(0, item.ShortcutFilePath.Length - 9);
+                    string newPath = item.ShortcutFilePath.Substring(0, item.ShortcutFilePath.Length - ".disabled".Length);
                     File.Move(item.ShortcutFilePath, newPath, true);
                     item.ShortcutFilePath = newPath;
                 }
@@ -160,6 +183,24 @@ public static class StartupService
 
             item.IsEnabled = enable;
         });
+    }
+
+    private static string GetApprovedRunPath(StartupItemModel item)
+    {
+        // 32-битные записи вызов (+ RunOnce) получают отдельный раздел StartupApproved\Run32.
+        // Записи RunOnce текущего пользователя используют обычный раздел Run.
+        bool isRunOnce = item.Location.Contains("RunOnce", StringComparison.OrdinalIgnoreCase);
+        bool is32Bit = item.Location.Contains("32", StringComparison.OrdinalIgnoreCase);
+
+        if (item.IsCurrentUser)
+        {
+            if (is32Bit) return ApprovedRun32PathUser;
+            return ApprovedRunPathUser;
+        }
+
+        if (is32Bit) return ApprovedRun32PathMachine;
+        if (isRunOnce) return ApprovedRunPathMachine;
+        return ApprovedRunPathMachine;
     }
 
     private static StartupImpact EvaluateImpact(string name, string command)

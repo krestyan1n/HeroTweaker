@@ -5,6 +5,7 @@ namespace HeroTweaker.Core.Services;
 public sealed class BenchmarkDiagnosisResult
 {
     public string PrimaryDiagnosis { get; init; } = string.Empty;
+    public string Category { get; init; } = string.Empty;
     public string Explanation { get; init; } = string.Empty;
     public string Confidence { get; init; } = "низкая";
     public IReadOnlyList<string> Evidence { get; init; } = Array.Empty<string>();
@@ -19,11 +20,22 @@ public static class BenchmarkDiagnosisEngine
         IReadOnlyList<BenchmarkTelemetrySample> telemetry,
         double medianFrameTime)
     {
-        if (telemetry.Count == 0 || frameTimes.Count == 0 || medianFrameTime <= 0)
+        return Analyze(frameTimes.Select(value => new BenchmarkFrameSample(value)).ToList(), telemetry, medianFrameTime, null);
+    }
+
+    public static BenchmarkDiagnosisResult Analyze(
+        IReadOnlyList<BenchmarkFrameSample> frames,
+        IReadOnlyList<BenchmarkTelemetrySample> telemetry,
+        double medianFrameTime,
+        DateTime? captureStartLocal,
+        double presentMonDelaySeconds = 5)
+    {
+        if (telemetry.Count == 0 || frames.Count == 0 || medianFrameTime <= 0)
         {
             return new BenchmarkDiagnosisResult
             {
                 PrimaryDiagnosis = "Недостаточно данных для поиска причины",
+                Category = "недостаточно данных",
                 Explanation = "В захвате нет системной телеметрии или кадров, поэтому связать просадки с CPU, GPU или памятью невозможно. Кадры PresentMon без телеметрии показывают только факт просадки.",
                 Confidence = "низкая",
                 Recommendations = new[]
@@ -41,16 +53,7 @@ public static class BenchmarkDiagnosisEngine
         var counts = new int[telemetry.Count];
         var sums = new double[telemetry.Count];
         var maxes = new double[telemetry.Count];
-        double elapsedSeconds = 0;
-        foreach (double frameMs in frameTimes)
-        {
-            int bucket = (int)Math.Floor(elapsedSeconds);
-            elapsedSeconds += frameMs / 1000d;
-            if (bucket < 0 || bucket >= telemetry.Count) continue;
-            counts[bucket]++;
-            sums[bucket] += frameMs;
-            if (frameMs > maxes[bucket]) maxes[bucket] = frameMs;
-        }
+        BucketFrames(frames, telemetry, captureStartLocal, presentMonDelaySeconds, counts, sums, maxes);
 
         var slowSeconds = new List<(int Index, int Frames, double AverageMs, double MaxMs)>();
         for (int i = 0; i < telemetry.Count; i++)
@@ -66,6 +69,7 @@ public static class BenchmarkDiagnosisEngine
             return new BenchmarkDiagnosisResult
             {
                 PrimaryDiagnosis = "Выраженных просадок не обнаружено",
+                Category = "просадок не обнаружено",
                 Explanation = $"Захват не содержит секунд с кадрами выше {threshold:F1} мс или средним кадром выше {medianFrameTime * 1.5:F1} мс при медиане {medianFrameTime:F1} мс. Отдельные редкие всплески могли не попасть в порог, поэтому при жалобах на фризы повторите более длинный замер и сравните 1% low и график кадров.",
                 Confidence = "средняя",
                 Recommendations = new[]
@@ -79,8 +83,7 @@ public static class BenchmarkDiagnosisEngine
             };
         }
 
-        double? avgGameCpu = Average(telemetry.Select(s => s.GameCpuPercent));
-        double? avgSystemCpu = Average(telemetry.Select(s => s.SystemCpuPercent));
+        double? avgGameCpu = Average(telemetry.Select(s => s.GameCpuPercent));        double? avgSystemCpu = Average(telemetry.Select(s => s.SystemCpuPercent));
         double? avgGameGpu = Average(telemetry.Select(s => s.GameGpuEnginePercent));
         double? avgSystemGpu = Average(telemetry.Select(s => s.SystemGpuBusyPercent));
         double? avgGpuClock = Average(telemetry.Select(s => s.GpuClockMhz));
@@ -149,6 +152,7 @@ public static class BenchmarkDiagnosisEngine
             return new BenchmarkDiagnosisResult
             {
                 PrimaryDiagnosis = "Явная причина по секундным счётчикам не определена",
+                Category = "причина не определена",
                 Explanation = $"Найдено медленных секунд: {entries.Count}. Ни в одной из них доступные средние счётчики CPU, GPU, температуры и ОЗУ не показали выраженного отклонения. Это может быть ограничение одного ядра CPU, компиляция шейдеров, обращение к диску/сети, фоновая задача или особенность самой игры.",
                 Confidence = "низкая",
                 Evidence = topEvidence,
@@ -170,6 +174,7 @@ public static class BenchmarkDiagnosisEngine
         return new BenchmarkDiagnosisResult
         {
             PrimaryDiagnosis = $"{categoryKey} — совпало с {count} из {entries.Count} медленных секунд",
+            Category = categoryKey,
             Explanation = explanation,
             Confidence = confidence,
             Evidence = topEvidence,
@@ -219,6 +224,78 @@ public static class BenchmarkDiagnosisEngine
             },
             _ => Array.Empty<BenchmarkRecommendation>()
         };
+    }
+
+    private static void BucketFrames(
+        IReadOnlyList<BenchmarkFrameSample> frames,
+        IReadOnlyList<BenchmarkTelemetrySample> telemetry,
+        DateTime? captureStartLocal,
+        double presentMonDelaySeconds,
+        int[] counts,
+        double[] sums,
+        double[] maxes)
+    {
+        bool mappedByTime = false;
+        if (captureStartLocal.HasValue && telemetry.Count > 0
+            && frames.Any(frame => frame.TimeInSeconds.HasValue)
+            && telemetry.Any(sample => sample.TimestampLocal != default))
+        {
+            var firstWithTime = frames.First(frame => frame.TimeInSeconds.HasValue);
+            double firstTime = firstWithTime.TimeInSeconds!.Value;
+            // TimeInSeconds в PresentMon может отсчитываться от старта процесса (тогда первые кадры
+            // идут после задержки ~5 с) либо от начала захвата кадров (тогда значения начинаются с ~0).
+            double anchorOffset = firstTime >= 2.0 ? 0d : presentMonDelaySeconds;
+            double accumulatedSeconds = anchorOffset + firstTime;
+            int pointer = 0;
+            foreach (var frame in frames)
+            {
+                double frameSeconds;
+                if (frame.TimeInSeconds.HasValue)
+                {
+                    frameSeconds = anchorOffset + frame.TimeInSeconds.Value;
+                    accumulatedSeconds = frameSeconds;
+                }
+                else
+                {
+                    accumulatedSeconds += frame.FrameTimeMs / 1000d;
+                    frameSeconds = accumulatedSeconds;
+                }
+
+                var frameTimeLocal = captureStartLocal.Value.AddSeconds(frameSeconds);
+                while (pointer + 1 < telemetry.Count && telemetry[pointer + 1].TimestampLocal < frameTimeLocal)
+                    pointer++;
+
+                int best = pointer;
+                if (pointer > 0)
+                {
+                    double thisDiff = Math.Abs((telemetry[pointer].TimestampLocal - frameTimeLocal).TotalSeconds);
+                    double prevDiff = Math.Abs((telemetry[pointer - 1].TimestampLocal - frameTimeLocal).TotalSeconds);
+                    if (prevDiff < thisDiff) best = pointer - 1;
+                }
+
+                double diff = Math.Abs((telemetry[best].TimestampLocal - frameTimeLocal).TotalSeconds);
+                if (diff > 2.5) continue;
+
+                counts[best]++;
+                sums[best] += frame.FrameTimeMs;
+                if (frame.FrameTimeMs > maxes[best]) maxes[best] = frame.FrameTimeMs;
+                mappedByTime = true;
+            }
+        }
+
+        if (mappedByTime) return;
+
+        // Запасной путь для CSV без столбца времени: сопоставление по накопленным секундам.
+        double elapsedSeconds = 0;
+        foreach (var frame in frames)
+        {
+            int bucket = (int)Math.Floor(elapsedSeconds);
+            elapsedSeconds += frame.FrameTimeMs / 1000d;
+            if (bucket < 0 || bucket >= telemetry.Count) continue;
+            counts[bucket]++;
+            sums[bucket] += frame.FrameTimeMs;
+            if (frame.FrameTimeMs > maxes[bucket]) maxes[bucket] = frame.FrameTimeMs;
+        }
     }
 
     private static double? Average(IEnumerable<double?> values)

@@ -48,7 +48,7 @@ public static class ProfileStorageService
         {
             Directory.CreateDirectory(DataRoot);
             var json = JsonSerializer.Serialize(profiles.ToList(), JsonOptions);
-            File.WriteAllText(ProfilesPath, json);
+            WriteFileAtomic(ProfilesPath, json);
         }
         catch { }
     }
@@ -81,8 +81,25 @@ public static class ProfileStorageService
         {
             Directory.CreateDirectory(DataRoot);
             var json = JsonSerializer.Serialize(state, JsonOptions);
-            File.WriteAllText(DriftStatePath, json);
+            WriteFileAtomic(DriftStatePath, json);
         }
         catch { }
+    }
+
+    /// <summary>Записывает файл атомарно: через временный файл и переименование, чтобы не оставить половинную запись.</summary>
+    private static void WriteFileAtomic(string path, string content)
+    {
+        string dir = Path.GetDirectoryName(path) ?? DataRoot;
+        Directory.CreateDirectory(dir);
+        string tempPath = Path.Combine(dir, Path.GetFileName(path) + ".tmp");
+        File.WriteAllText(tempPath, content, new System.Text.UTF8Encoding(false));
+        if (File.Exists(path))
+        {
+            File.Replace(tempPath, path, null, ignoreMetadataErrors: true);
+        }
+        else
+        {
+            File.Move(tempPath, path);
+        }
     }
 }

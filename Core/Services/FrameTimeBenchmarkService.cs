@@ -208,7 +208,7 @@ public static class FrameTimeBenchmarkService
             .ToArray();
     }
 
-    public static async Task<FrameTimeBenchmarkResult> CaptureAsync(int processId, string outputPath, int seconds, string? gpuAdapterName = null, IProgress<BenchmarkTelemetrySample>? telemetryProgress = null, CancellationToken cancellationToken = default)
+    public static async Task<FrameTimeBenchmarkResult> CaptureAsync(int processId, string outputPath, int seconds, string? gpuAdapterName = null, IProgress<BenchmarkTelemetrySample>? telemetryProgress = null, CancellationToken cancellationToken = default, bool collectTelemetry = true)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var presentMon = FindPresentMon() ?? throw new FileNotFoundException("PresentMon не найден. Установите PresentMon или используйте CSV импорт.");
@@ -241,6 +241,7 @@ public static class FrameTimeBenchmarkService
         capture.StartInfo.ArgumentList.Add("--terminate_after_timed");
         capture.StartInfo.ArgumentList.Add("--no_console_stats");
         capture.StartInfo.ArgumentList.Add("--v1_metrics");
+        var captureStartLocal = DateTime.Now;
         if (!capture.Start()) throw new InvalidOperationException("Не удалось запустить PresentMon.");
         using var cancellationRegistration = cancellationToken.Register(() =>
         {
@@ -255,7 +256,7 @@ public static class FrameTimeBenchmarkService
         var telemetryWarmup = Task.Delay(TimeSpan.FromSeconds(5));
         var warmupResult = await Task.WhenAny(captureExit, telemetryWarmup);
         var telemetryTask = warmupResult == telemetryWarmup
-            ? Task.Run(() => CollectTelemetryAsync(processId, gpuAdapterName, telemetryPath, telemetryCancellation.Token, telemetryProgress))
+            ? Task.Run(() => CollectTelemetryAsync(processId, gpuAdapterName, telemetryPath, telemetryCancellation.Token, telemetryProgress, collectTelemetry))
             : Task.FromResult(new List<BenchmarkTelemetrySample>());
         var timeoutTask = Task.Delay(TimeSpan.FromSeconds(timedSeconds + 30));
         var captureResult = await Task.WhenAny(captureExit, timeoutTask);
@@ -287,9 +288,11 @@ public static class FrameTimeBenchmarkService
         }
         telemetryCancellation.Cancel();
         var telemetry = await telemetryTask;
-        var frameTimes = ReadPresentMonFrameTimes(outputPath);
+        var frames = ReadPresentMonFrames(outputPath);
+        var frameTimes = frames.Select(frame => frame.FrameTimeMs).ToList();
         var medianFrameTime = Percentile(frameTimes.OrderBy(value => value).ToArray(), 0.5);
-        var diagnosis = BenchmarkDiagnosisEngine.Analyze(frameTimes, telemetry, medianFrameTime);
+        var diagnosisTelemetry = collectTelemetry ? telemetry : new List<BenchmarkTelemetrySample>();
+        var diagnosis = BenchmarkDiagnosisEngine.Analyze(frames, diagnosisTelemetry, medianFrameTime, captureStartLocal);
         var imported = CreateFrameTimeResult(frameTimes, Path.GetFileName(outputPath), diagnosis.PrimaryDiagnosis, diagnosis.Evidence);
         var gpuBusy = ReadAverageGpuBusy(outputPath);
         var enriched = new FrameTimeBenchmarkResult
@@ -308,13 +311,15 @@ public static class FrameTimeBenchmarkService
             StutterFrameCount = imported.StutterFrameCount,
             StutterPercent = imported.StutterPercent,
             PrimaryDiagnosis = imported.PrimaryDiagnosis,
+            DiagnosisCategory = diagnosis.Category,
             AnalysisFindings = imported.AnalysisFindings,
             DiagnosisExplanation = diagnosis.Explanation,
             DiagnosisConfidence = diagnosis.Confidence,
             Recommendations = diagnosis.Recommendations,
             ExecutableName = processName,
             ProcessId = processId,
-            TelemetryFilePath = telemetryPath,
+            TelemetryFilePath = collectTelemetry ? telemetryPath : null,
+            TelemetryFilePaths = collectTelemetry ? new[] { telemetryPath } : null,
             DurationSeconds = timedSeconds,
             RunsCount = 1,
             GpuAdapterName = gpuAdapterName,
@@ -339,22 +344,62 @@ public static class FrameTimeBenchmarkService
             AverageGpuClockMhz = Average(telemetry.Select(sample => sample.GpuClockMhz)),
             AverageGpuFanPercent = Average(telemetry.Select(sample => sample.GpuFanPercent)),
             AverageGpuLoadPercent = Average(telemetry.Select(sample => sample.GpuLoadPercent)),
-            TelemetrySampleCount = telemetry.Count
+            AverageHeroCpuPercent = Average(telemetry.Select(sample => sample.HeroCpuPercent)),
+            PeakHeroCpuPercent = MaxNullable(telemetry.Select(sample => sample.HeroCpuPercent)),
+            AverageHeroRamMb = Average(telemetry.Select(sample => sample.HeroRamMb)),
+            PeakHeroRamMb = MaxNullable(telemetry.Select(sample => sample.HeroRamMb)),
+            AverageHeroThreads = Average(telemetry.Select(sample => sample.HeroThreads.HasValue ? (double?)sample.HeroThreads.Value : null)),
+            PeakHeroThreads = MaxNullableInt(telemetry.Select(sample => sample.HeroThreads)),
+            TelemetrySampleCount = collectTelemetry ? telemetry.Count : 0
         };
         return enriched;
     }
 
-    private static async Task<List<BenchmarkTelemetrySample>> CollectTelemetryAsync(int processId, string? gpuAdapterName, string outputPath, CancellationToken cancellationToken, IProgress<BenchmarkTelemetrySample>? progress = null)
+    private static async Task<List<BenchmarkTelemetrySample>> CollectTelemetryAsync(int processId, string? gpuAdapterName, string outputPath, CancellationToken cancellationToken, IProgress<BenchmarkTelemetrySample>? progress = null, bool collectSystemTelemetry = true)
     {
         var samples = new List<BenchmarkTelemetrySample>();
         var previousProcessTimes = new Dictionary<int, (TimeSpan Cpu, long Tick)>();
         GetSystemTimes(out var previousIdle, out var previousKernel, out var previousUser);
-        using var gpuCounters = new WindowsGpuCounterReader();
-        using var gpuSensors = new BenchmarkGpuSensorReader(gpuAdapterName);
+        using var gpuCounters = collectSystemTelemetry ? new WindowsGpuCounterReader() : null;
+        using var gpuSensors = collectSystemTelemetry ? new BenchmarkGpuSensorReader(gpuAdapterName) : null;
+        var selfProcess = Process.GetCurrentProcess();
+        var previousSelfCpu = selfProcess.TotalProcessorTime;
+        var previousSelfTick = Environment.TickCount64;
         while (true)
         {
             try { await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
+
+            double? heroCpu = null, heroRam = null;
+            int? heroThreads = null;
+            try
+            {
+                selfProcess.Refresh();
+                var selfCpu = selfProcess.TotalProcessorTime;
+                var nowSelfTick = Environment.TickCount64;
+                var selfSeconds = Math.Max(0.001, (nowSelfTick - previousSelfTick) / 1000d);
+                heroCpu = Math.Clamp(100d * (selfCpu - previousSelfCpu).TotalSeconds / (selfSeconds * Environment.ProcessorCount), 0, 100);
+                heroRam = selfProcess.WorkingSet64 / 1024d / 1024d;
+                heroThreads = selfProcess.Threads.Count;
+                previousSelfCpu = selfCpu;
+                previousSelfTick = nowSelfTick;
+            }
+            catch { }
+
+            if (!collectSystemTelemetry)
+            {
+                samples.Add(new BenchmarkTelemetrySample
+                {
+                    TimestampLocal = DateTime.Now,
+                    HeroCpuPercent = heroCpu,
+                    HeroRamMb = heroRam,
+                    HeroThreads = heroThreads,
+                    GpuSensorStatus = "Телеметрия отключена (только PresentMon)"
+                });
+                progress?.Report(samples[^1]);
+                continue;
+            }
+
             double? systemCpu = null;
             if (GetSystemTimes(out var idle, out var kernel, out var user))
             {
@@ -399,8 +444,8 @@ public static class FrameTimeBenchmarkService
             }
             catch { /* Процесс мог завершиться между перечислением и чтением счётчиков. */ }
 
-            var gpuMetrics = gpuCounters.Read(pid);
-            var gpuSensor = gpuSensors.Read();
+            var gpuMetrics = gpuCounters!.Read(pid);
+            var gpuSensor = gpuSensors!.Read();
 
             samples.Add(new BenchmarkTelemetrySample
             {
@@ -412,13 +457,19 @@ public static class FrameTimeBenchmarkService
                 GpuTemperatureC = gpuSensor.TemperatureC, GpuHotspotTemperatureC = gpuSensor.HotspotTemperatureC,
                 GpuMemoryTemperatureC = gpuSensor.MemoryTemperatureC, GpuPowerWatts = gpuSensor.PowerWatts,
                 GpuClockMhz = gpuSensor.ClockMhz, GpuFanPercent = gpuSensor.FanPercent,
-                GpuLoadPercent = gpuSensor.LoadPercent, GpuSensorStatus = gpuSensor.Status
+                GpuLoadPercent = gpuSensor.LoadPercent, GpuSensorStatus = gpuSensor.Status,
+                HeroCpuPercent = heroCpu, HeroRamMb = heroRam, HeroThreads = heroThreads
             });
             progress?.Report(samples[^1]);
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
-        await File.WriteAllTextAsync(outputPath, JsonSerializer.Serialize(samples, new JsonSerializerOptions { WriteIndented = true }));
+        if (collectSystemTelemetry)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+            string tempFile = outputPath + ".tmp";
+            await File.WriteAllTextAsync(tempFile, JsonSerializer.Serialize(samples, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tempFile, outputPath, overwrite: true);
+        }
         return samples;
     }
 
@@ -570,11 +621,11 @@ public static class FrameTimeBenchmarkService
 
     public static FrameTimeBenchmarkResult ImportPresentMonCsv(string filePath)
     {
-        var frameTimes = ReadPresentMonFrameTimes(filePath);
+        var frameTimes = ReadPresentMonFrames(filePath).Select(frame => frame.FrameTimeMs).ToList();
         return CreateFrameTimeResult(frameTimes, Path.GetFileName(filePath));
     }
 
-    private static List<double> ReadPresentMonFrameTimes(string filePath)
+    private static List<BenchmarkFrameSample> ReadPresentMonFrames(string filePath)
     {
         using var reader = new StreamReader(filePath);
         var headerLine = reader.ReadLine() ?? throw new InvalidDataException("CSV не содержит заголовок.");
@@ -583,23 +634,38 @@ public static class FrameTimeBenchmarkService
         var columnIndex = Array.FindIndex(headers, header => FrameTimeColumns.Any(candidate => string.Equals(candidate, header, StringComparison.OrdinalIgnoreCase)));
         if (columnIndex < 0)
             throw new InvalidDataException("В CSV не найден столбец времени кадра PresentMon (MsBetweenPresents).");
+        var timeColumnIndex = Array.FindIndex(headers, header => string.Equals(header, "TimeInSeconds", StringComparison.OrdinalIgnoreCase));
 
-        var frameTimes = new List<double>();
+        var frames = new List<BenchmarkFrameSample>();
         string? line;
         while ((line = reader.ReadLine()) != null)
         {
             var cells = line.Split(separator);
             if (columnIndex >= cells.Length) continue;
             var raw = cells[columnIndex].Trim().Trim('"');
-            if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) &&
-                !double.TryParse(raw, NumberStyles.Float, CultureInfo.GetCultureInfo("ru-RU"), out value))
-                continue;
-            if (value is > 0 and < 1000) frameTimes.Add(value);
+            if (!TryParseInvariantOrRussian(raw, out var value)) continue;
+            // Длинные кадры (фризы > 1000 мс) — часть реального замера, их нельзя отбрасывать.
+            if (!double.IsFinite(value) || value <= 0 || value > 600_000) continue;
+
+            double? timeSeconds = null;
+            if (timeColumnIndex >= 0 && timeColumnIndex < cells.Length)
+            {
+                var rawTime = cells[timeColumnIndex].Trim().Trim('"');
+                if (TryParseInvariantOrRussian(rawTime, out var parsedTime) && double.IsFinite(parsedTime) && parsedTime >= 0)
+                    timeSeconds = parsedTime;
+            }
+            frames.Add(new BenchmarkFrameSample(value, timeSeconds));
         }
 
-        if (frameTimes.Count < 120)
+        if (frames.Count < 120)
             throw new InvalidDataException("Недостаточно валидных кадров: нужно минимум 120 строк замера.");
-        return frameTimes;
+        return frames;
+    }
+
+    private static bool TryParseInvariantOrRussian(string raw, out double value)
+    {
+        if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) return true;
+        return double.TryParse(raw, NumberStyles.Float, CultureInfo.GetCultureInfo("ru-RU"), out value);
     }
 
     private static FrameTimeBenchmarkResult CreateFrameTimeResult(
@@ -777,30 +843,55 @@ public static class FrameTimeBenchmarkService
                 analysisFindings.Add($"Прогон {index + 1}: {finding}");
         }
         analysisFindings = analysisFindings.Take(9).ToList();
-        string? primaryDiagnosis = results
+
+        // Группируем диагнозы по категории причины, а не по точной строке с количествами:
+        // иначе одинаковые причины с разными счётчиками считались бы разными.
+        var diagnosisGroups = results
+            .Select(result => (Result: result, Category: ResolveDiagnosisCategory(result)))
+            .Where(item => !string.IsNullOrWhiteSpace(item.Category))
+            .GroupBy(item => item.Category, StringComparer.Ordinal)
+            .OrderByDescending(group => group.Count())
+            .ToList();
+        var dominantDiagnosis = diagnosisGroups.FirstOrDefault();
+        string? diagnosisCategory = dominantDiagnosis?.Key;
+
+        var diagnosisCandidates = dominantDiagnosis?.Select(item => item.Result).ToList() ?? results.ToList();
+        string? primaryDiagnosis = diagnosisCandidates
             .Select(result => result.PrimaryDiagnosis)
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .GroupBy(value => value!, StringComparer.Ordinal)
             .OrderByDescending(group => group.Count())
             .Select(group => group.Key)
             .FirstOrDefault();
-        string? diagnosisExplanation = results
+        string? diagnosisExplanation = diagnosisCandidates
             .Select(result => result.DiagnosisExplanation)
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .GroupBy(value => value!, StringComparer.Ordinal)
             .OrderByDescending(group => group.Count())
             .Select(group => group.Key)
             .FirstOrDefault();
-        string? diagnosisConfidence = results
+        string? diagnosisConfidence = diagnosisCandidates
             .Select(result => result.DiagnosisConfidence)
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .OrderBy(value => value == "высокая" ? 0 : value == "средняя" ? 1 : 2)
             .FirstOrDefault();
-        var recommendations = results
-            .SelectMany(result => result.Recommendations ?? Array.Empty<BenchmarkRecommendation>())
+        var dominantRecommendations = dominantDiagnosis != null
+            ? dominantDiagnosis.SelectMany(item => item.Result.Recommendations ?? Array.Empty<BenchmarkRecommendation>())
+            : Enumerable.Empty<BenchmarkRecommendation>();
+        var allRecommendations = results.SelectMany(result => result.Recommendations ?? Array.Empty<BenchmarkRecommendation>());
+        var recommendations = dominantRecommendations
+            .Concat(allRecommendations)
             .GroupBy(recommendation => recommendation.Title, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .Take(6)
+            .ToList();
+
+        var telemetryFilePaths = results
+            .SelectMany(result => result.TelemetryFilePaths ?? (string.IsNullOrWhiteSpace(result.TelemetryFilePath)
+                ? Array.Empty<string>()
+                : new[] { result.TelemetryFilePath! }))
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         return new FrameTimeBenchmarkResult
@@ -821,7 +912,8 @@ public static class FrameTimeBenchmarkService
             CapturedAtLocal = last.CapturedAtLocal,
             ExecutableName = last.ExecutableName,
             ProcessId = last.ProcessId,
-            TelemetryFilePath = last.TelemetryFilePath,
+            TelemetryFilePath = telemetryFilePaths.LastOrDefault() ?? last.TelemetryFilePath,
+            TelemetryFilePaths = telemetryFilePaths.Count > 0 ? telemetryFilePaths : null,
             DurationSeconds = last.DurationSeconds,
             RunsCount = results.Count,
             RunSpreadPercent = spread,
@@ -832,6 +924,7 @@ public static class FrameTimeBenchmarkService
             RefreshRateHz = last.RefreshRateHz ?? first.RefreshRateHz,
             WindowsVersion = last.WindowsVersion ?? first.WindowsVersion,
             PrimaryDiagnosis = primaryDiagnosis,
+            DiagnosisCategory = diagnosisCategory,
             AnalysisFindings = analysisFindings.Count > 0 ? analysisFindings : null,
             DiagnosisExplanation = diagnosisExplanation,
             DiagnosisConfidence = diagnosisConfidence,
@@ -854,8 +947,23 @@ public static class FrameTimeBenchmarkService
             AverageGpuClockMhz = MedianNullable(results.Select(result => result.AverageGpuClockMhz)),
             AverageGpuFanPercent = MedianNullable(results.Select(result => result.AverageGpuFanPercent)),
             AverageGpuLoadPercent = MedianNullable(results.Select(result => result.AverageGpuLoadPercent)),
+            AverageHeroCpuPercent = MedianNullable(results.Select(result => result.AverageHeroCpuPercent)),
+            PeakHeroCpuPercent = MaxNullable(results.Select(result => result.PeakHeroCpuPercent)),
+            AverageHeroRamMb = MedianNullable(results.Select(result => result.AverageHeroRamMb)),
+            PeakHeroRamMb = MaxNullable(results.Select(result => result.PeakHeroRamMb)),
+            AverageHeroThreads = MedianNullable(results.Select(result => result.AverageHeroThreads)),
+            PeakHeroThreads = MaxNullableInt(results.Select(result => result.PeakHeroThreads)),
             TelemetrySampleCount = results.Sum(result => result.TelemetrySampleCount)
         };
+    }
+
+    private static string ResolveDiagnosisCategory(FrameTimeBenchmarkResult result)
+    {
+        if (!string.IsNullOrWhiteSpace(result.DiagnosisCategory))
+            return result.DiagnosisCategory!.Trim();
+        string primary = result.PrimaryDiagnosis ?? string.Empty;
+        int index = primary.IndexOf(" — совпало с ", StringComparison.Ordinal);
+        return (index > 0 ? primary.Substring(0, index) : primary).Trim();
     }
 
     private static double MedianOf(IEnumerable<double> values)
@@ -871,6 +979,20 @@ public static class FrameTimeBenchmarkService
             .OrderBy(value => value)
             .ToArray();
         return array.Length == 0 ? null : Percentile(array, 0.5);
+    }
+
+    private static double? MaxNullable(IEnumerable<double?> values)
+    {
+        var array = values.Where(value => value.HasValue && double.IsFinite(value.Value))
+            .Select(value => value!.Value)
+            .ToArray();
+        return array.Length == 0 ? null : array.Max();
+    }
+
+    private static int? MaxNullableInt(IEnumerable<int?> values)
+    {
+        var array = values.Where(value => value.HasValue).Select(value => value!.Value).ToArray();
+        return array.Length == 0 ? null : array.Max();
     }
 
     private static double Percentile(IReadOnlyList<double> values, double percentile)

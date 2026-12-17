@@ -29,10 +29,18 @@ public sealed class FrameTimeBenchmarkResult
     public int? RefreshRateHz { get; init; }
     public string? WindowsVersion { get; init; }
     public string? PrimaryDiagnosis { get; init; }
+    public string? DiagnosisCategory { get; init; }
     public IReadOnlyList<string>? AnalysisFindings { get; init; }
     public string? DiagnosisExplanation { get; init; }
     public string? DiagnosisConfidence { get; init; }
     public IReadOnlyList<BenchmarkRecommendation>? Recommendations { get; init; }
+    public IReadOnlyList<string>? TelemetryFilePaths { get; init; }
+    public double? AverageHeroCpuPercent { get; init; }
+    public double? PeakHeroCpuPercent { get; init; }
+    public double? AverageHeroRamMb { get; init; }
+    public double? PeakHeroRamMb { get; init; }
+    public double? AverageHeroThreads { get; init; }
+    public int? PeakHeroThreads { get; init; }
     public double? AverageGameCpuPercent { get; init; }
     public double? AverageGameWorkingSetMb { get; init; }
     public double? AverageGamePrivateMemoryMb { get; init; }
@@ -138,4 +146,19 @@ public sealed class BenchmarkTelemetrySample
     public double? GpuFanPercent { get; init; }
     public double? GpuLoadPercent { get; init; }
     public string GpuSensorStatus { get; init; } = "Датчики не обнаружены или недоступны";
+    public double? HeroCpuPercent { get; init; }
+    public double? HeroRamMb { get; init; }
+    public int? HeroThreads { get; init; }
+}
+
+public sealed record BenchmarkFrameSample(double FrameTimeMs, double? TimeInSeconds = null);
+
+public sealed class BenchmarkOverheadTestResult
+{
+    public FrameTimeBenchmarkResult? Normal { get; init; }
+    public FrameTimeBenchmarkResult? Minimized { get; init; }
+    public FrameTimeBenchmarkResult? PresentMonOnly { get; init; }
+    public string SummaryText { get; init; } = string.Empty;
+    public bool NoticeableImpact { get; init; }
+    public DateTime CompletedAtLocal { get; init; } = DateTime.Now;
 }

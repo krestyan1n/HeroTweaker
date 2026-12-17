@@ -91,9 +91,25 @@ public static class UpdateCheckerService
             var directory = Path.GetDirectoryName(SettingsPath);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             var json = JsonSerializer.Serialize(new { skippedVersion = tag });
-            File.WriteAllText(SettingsPath, json);
+            WriteFileAtomic(SettingsPath, json);
         }
         catch { }
+    }
+
+    private static void WriteFileAtomic(string path, string content)
+    {
+        string dir = Path.GetDirectoryName(path) ?? string.Empty;
+        Directory.CreateDirectory(dir);
+        string tempPath = Path.Combine(dir, Path.GetFileName(path) + ".tmp");
+        File.WriteAllText(tempPath, content, new System.Text.UTF8Encoding(false));
+        if (File.Exists(path))
+        {
+            File.Replace(tempPath, path, null, ignoreMetadataErrors: true);
+        }
+        else
+        {
+            File.Move(tempPath, path);
+        }
     }
 
     public static async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)

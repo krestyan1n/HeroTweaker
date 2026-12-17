@@ -641,6 +641,9 @@ public partial class WebShellWindow : Window
                 case "benchmarkCancel":
                     CancelBenchmarkCapture();
                     break;
+                case "benchmarkOverheadTest":
+                    await RunBenchmarkOverheadTestAsync();
+                    break;
                 case "benchmarkImport":
                     var importKind = ReadString(root, "kind");
                     if (importKind is "baseline" or "after")
@@ -717,6 +720,18 @@ public partial class WebShellWindow : Window
                     await _viewModel.ImportSettingsAsync();
                     SendSnapshot();
                     break;
+                case "exportJournal":
+                    await _viewModel.ExportJournalAsync();
+                    SendSnapshot();
+                    break;
+                case "exportDrift":
+                    await _viewModel.ExportDriftReportAsync();
+                    SendSnapshot();
+                    break;
+                case "exportBenchmark":
+                    await _viewModel.ExportBenchmarkReportAsync();
+                    SendSnapshot();
+                    break;
                 case "checkDrift":
                     await _viewModel.CheckDriftAsync(manual: true);
                     SendSnapshot();
@@ -741,6 +756,8 @@ public partial class WebShellWindow : Window
     private void SendSnapshot()
     {
         if (!_webViewInitialized) return;
+        // Во время захвата в свёрнутом окне не шлём снапшоты: UI-опрос и живые графики остановлены.
+        if (_viewModel.IsBenchmarkCapturing && WindowState == WindowState.Minimized) return;
         var info = _viewModel.SysInfo;
         var adapter = _viewModel.GpuAdapters.FirstOrDefault();
         var systemDriveRoot = Path.GetPathRoot(Environment.SystemDirectory);
@@ -1187,6 +1204,7 @@ public partial class WebShellWindow : Window
                 comparisonWarnings = _viewModel.BenchmarkComparisonWarnings,
                 baseline = _viewModel.BenchmarkBaseline,
                 after = _viewModel.BenchmarkAfter,
+                overheadTest = _viewModel.BenchmarkOverheadTest,
                 processes = _benchmarkProcesses.Select(item => new
                 {
                     processId = item.ProcessId,
@@ -1830,6 +1848,55 @@ public partial class WebShellWindow : Window
             case "installDriverFolder": Execute(_viewModel.InstallDriverFromFolderCommand); break;
             case "installLoopback": Execute(_viewModel.InstallLoopbackAdapterCommand); break;
             case "rndisHelp": Execute(_viewModel.ShowRndisHelpCommand); break;
+        }
+    }
+
+    private async Task RunBenchmarkOverheadTestAsync()
+    {
+        if (_viewModel.IsBenchmarkCapturing || _benchmarkAutoTracking) return;
+        if (!_selectedBenchmarkProcessId.HasValue || _selectedBenchmarkProcessId.Value <= 0)
+        {
+            SendToast("Выберите запущенное приложение в списке и повторите проверку нагрузки.", "warning");
+            return;
+        }
+
+        var restoreState = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState;
+        _benchmarkLiveSamples.Clear();
+        var progress = new Progress<BenchmarkTelemetrySample>(sample =>
+        {
+            _benchmarkLiveSamples.Add(sample);
+            if (_benchmarkLiveSamples.Count > 120) _benchmarkLiveSamples.RemoveAt(0);
+            if (WindowState != WindowState.Minimized) SendSnapshot();
+        });
+        _benchmarkCaptureCts = new CancellationTokenSource();
+        Func<string, Task> onPhase = phase => Dispatcher.InvokeAsync(() =>
+        {
+            if (phase is "minimized" or "presentmon")
+            {
+                WindowState = WindowState.Minimized;
+            }
+            else if (phase is "normal")
+            {
+                SendSnapshot();
+            }
+            else if (phase is "restore")
+            {
+                WindowState = restoreState;
+                Activate();
+                SendSnapshot();
+            }
+        }).Task;
+        try
+        {
+            SendSnapshot();
+            await _viewModel.RunBenchmarkOverheadTestAsync(_selectedBenchmarkProcessId.Value, onPhase, progress, _benchmarkCaptureCts.Token);
+        }
+        finally
+        {
+            _benchmarkCaptureCts?.Dispose();
+            _benchmarkCaptureCts = null;
+            if (WindowState == WindowState.Minimized) WindowState = restoreState;
+            SendSnapshot();
         }
     }
 
