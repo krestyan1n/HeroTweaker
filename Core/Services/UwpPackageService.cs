@@ -134,16 +134,24 @@ if ($result.Count -eq 0) { '[]' } else { $result | ConvertTo-Json -Depth 4 -Comp
 
         var registryNames = new[] { package.Name, family }.Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase);
         foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
         foreach (var root in new[] { "Software", "Software\\Classes" })
         foreach (var name in registryNames)
         {
             var subKey = $@"{root}\{name}";
             try
             {
-                using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+                using var baseKey = RegistryKey.OpenBaseKey(hive, view);
                 using var key = baseKey.OpenSubKey(subKey);
                 if (key != null)
-                    results.Add(new UwpResidueModel { Id = $"registry:{hive}:{subKey}", PackageName = package.Name, Path = $@"{hive}\{subKey}", Kind = "Ключ реестра приложения", Description = "Точное имя пакета или Package Family Name" });
+                    results.Add(new UwpResidueModel
+                    {
+                        Id = $"registry:{hive}:{view}:{subKey}",
+                        PackageName = package.Name,
+                        Path = $@"{hive}\{subKey}" + (view == RegistryView.Registry32 ? " (32-bit)" : string.Empty),
+                        Kind = "Ключ реестра приложения",
+                        Description = "Точное имя пакета или Package Family Name"
+                    });
             }
             catch { }
         }
@@ -172,14 +180,17 @@ if ($result.Count -eq 0) { '[]' } else { $result | ConvertTo-Json -Depth 4 -Comp
         return results;
     });
 
-    public sealed record ResidualCleanupResult(int Removed, IReadOnlyList<string> Errors);
+    public sealed record ResidualCleanupResult(int Removed, IReadOnlyList<string> Errors, string? BackupDirectory = null);
 
     public static Task<ResidualCleanupResult> RemoveResidualsAsync(UwpPackageModel package, IEnumerable<string> selectedIds) => Task.Run(() =>
     {
+        if (package == null) throw new ArgumentNullException(nameof(package));
         var selected = selectedIds?.ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var candidates = FindResidualsAsync(package).GetAwaiter().GetResult();
         var removed = 0;
         var errors = new List<string>();
+        string? backupDirectory = null;
+        var backupIndex = 0;
         foreach (var item in candidates.Where(item => selected.Contains(item.Id)))
         {
             try
@@ -189,16 +200,50 @@ if ($result.Count -eq 0) { '[]' } else { $result | ConvertTo-Json -Depth 4 -Comp
                     var root = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages"));
                     var target = Path.GetFullPath(item.Path);
                     if (!IsChildPath(root, target)) throw new InvalidOperationException("Путь данных пакета вышел за пределы папки Packages.");
-                    if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+                    if (Directory.Exists(target))
+                        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(
+                            target,
+                            Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                            Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                 }
                 else if (item.Id.StartsWith("registry:", StringComparison.Ordinal))
                 {
-                    var parts = item.Id.Split(':', 3);
-                    if (parts.Length != 3 || !Enum.TryParse<RegistryHive>(parts[1], out var hive)) throw new InvalidOperationException("Некорректный идентификатор ключа реестра.");
-                    var allowed = new[] { package.Name, package.PackageFamilyName }.Where(value => !string.IsNullOrWhiteSpace(value)).SelectMany(name => new[] { $@"Software\{name}", $@"Software\Classes\{name}" });
-                    if (!allowed.Contains(parts[2], StringComparer.OrdinalIgnoreCase)) throw new InvalidOperationException("Ключ реестра не совпадает с точным именем выбранного пакета.");
-                    using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
-                    baseKey.DeleteSubKeyTree(parts[2], throwOnMissingSubKey: false);
+                    var parts = item.Id.Split(new[] { ':' }, 4, StringSplitOptions.None);
+                    if (parts.Length < 3 || !Enum.TryParse<RegistryHive>(parts[1], out var hive))
+                        throw new InvalidOperationException("Некорректный идентификатор ключа реестра.");
+                    var view = RegistryView.Registry64;
+                    string subKey;
+                    if (parts.Length == 4)
+                    {
+                        if (!Enum.TryParse(parts[2], out view))
+                            throw new InvalidOperationException("Некорректное представление реестра.");
+                        subKey = parts[3];
+                    }
+                    else
+                    {
+                        subKey = parts[2];
+                    }
+                    var allowed = new[] { package.Name, package.PackageFamilyName }
+                        .Where(value => !string.IsNullOrWhiteSpace(value))
+                        .SelectMany(name => new[] { $@"Software\{name}", $@"Software\Classes\{name}" });
+                    if (!allowed.Contains(subKey, StringComparer.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("Ключ реестра не совпадает с точным именем выбранного пакета.");
+
+                    backupDirectory ??= Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "HeroTweaker", "UwpCleanupBackups", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                    Directory.CreateDirectory(backupDirectory);
+                    var backupFile = Path.Combine(backupDirectory, $"registry-{++backupIndex:D3}.reg");
+                    var exportArgs = new List<string> { "export", $"{hive}\\{subKey}", backupFile, "/y" };
+                    if (view == RegistryView.Registry32) exportArgs.Add("/reg:32");
+                    var (regExitCode, regError) = RunReg(exportArgs);
+                    if (regExitCode != 0)
+                        throw new InvalidOperationException(string.IsNullOrWhiteSpace(regError)
+                            ? $"reg.exe export завершился с кодом {regExitCode}."
+                            : regError.Trim());
+
+                    using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+                    baseKey.DeleteSubKeyTree(subKey, throwOnMissingSubKey: false);
                 }
                 else if (item.Id.StartsWith("service:", StringComparison.Ordinal))
                 {
@@ -230,7 +275,7 @@ if ($result.Count -eq 0) { '[]' } else { $result | ConvertTo-Json -Depth 4 -Comp
                 errors.Add($"{item.Kind} «{item.Path}»: {ex.Message}");
             }
         }
-        return new ResidualCleanupResult(removed, errors);
+        return new ResidualCleanupResult(removed, errors, backupDirectory);
     });
 
     private static string Expand(string? value)
@@ -243,20 +288,57 @@ if ($result.Count -eq 0) { '[]' } else { $result | ConvertTo-Json -Depth 4 -Comp
     private static bool IsInside(string root, string candidate)
     {
         if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(candidate)) return false;
-        var normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var unquoted = candidate.Trim();
-        if (unquoted.StartsWith('"'))
+        var raw = candidate.Trim();
+        string pathPart;
+        if (raw.StartsWith('"'))
         {
-            var closingQuote = unquoted.IndexOf('"', 1);
-            if (closingQuote > 1) unquoted = unquoted[1..closingQuote];
+            var closingQuote = raw.IndexOf('"', 1);
+            pathPart = closingQuote > 1 ? raw[1..closingQuote] : raw.Trim('"');
         }
         else
         {
-            var firstSpace = unquoted.IndexOf(' ');
-            if (firstSpace > 0) unquoted = unquoted[..firstSpace];
+            var exeIndex = raw.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+            var dllIndex = raw.IndexOf(".dll", StringComparison.OrdinalIgnoreCase);
+            var cut = -1;
+            if (exeIndex >= 0) cut = exeIndex + 4;
+            if (dllIndex >= 0 && (cut < 0 || dllIndex + 4 < cut)) cut = dllIndex + 4;
+            pathPart = cut > 0 ? raw[..cut] : raw;
         }
-        unquoted = Environment.ExpandEnvironmentVariables(unquoted.Trim('"'));
-        try { return Path.GetFullPath(unquoted).StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase); } catch { return false; }
+        pathPart = Environment.ExpandEnvironmentVariables(pathPart.Trim());
+        if (pathPart.StartsWith(@"\??\", StringComparison.Ordinal)) pathPart = pathPart[4..];
+        if (pathPart.StartsWith(@"\SystemRoot\", StringComparison.OrdinalIgnoreCase))
+        {
+            var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            pathPart = Path.Combine(windows, pathPart[@"\SystemRoot\".Length..]);
+        }
+        try
+        {
+            var normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            return Path.GetFullPath(pathPart).StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private static (int ExitCode, string Error) RunReg(IEnumerable<string> arguments)
+    {
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = "reg.exe",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            }
+        };
+        foreach (var argument in arguments) process.StartInfo.ArgumentList.Add(argument);
+        if (!process.Start()) return (-1, "Не удалось запустить reg.exe.");
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+        Task.WaitAll(stdout, stderr);
+        return (process.ExitCode, string.IsNullOrWhiteSpace(stderr.Result) ? stdout.Result : stderr.Result);
     }
 
     private static bool IsChildPath(string root, string child)

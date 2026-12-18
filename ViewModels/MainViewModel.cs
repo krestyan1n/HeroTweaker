@@ -746,9 +746,6 @@ public class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsCatalogSubTabVisible));
                 OnPropertyChanged(nameof(IsInstalledSubTabVisible));
                 OnPropertyChanged(nameof(IsRestoreSubTabVisible));
-
-                if (value == 1 && InstalledPrograms.Count == 0)
-                    _ = RefreshInstalledProgramsAsync();
             }
         }
     }
@@ -761,6 +758,22 @@ public class MainViewModel : ObservableObject
     public ObservableCollection<InstalledProgramModel> InstalledPrograms { get; } = new();
     public ObservableCollection<AppLeftoverModel> AppLeftovers { get; } = new();
     public ICollectionView FilteredInstalledPrograms { get; }
+
+    private bool _isAppsRefreshing;
+    public bool IsAppsRefreshing
+    {
+        get => _isAppsRefreshing;
+        private set
+        {
+            if (SetField(ref _isAppsRefreshing, value))
+                CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private readonly List<InstalledProgramModel> _recentlyRemovedPrograms = new();
+    public int RecentlyRemovedAppCount => _recentlyRemovedPrograms.Count;
+    public IReadOnlyList<string> RecentlyRemovedAppNames =>
+        _recentlyRemovedPrograms.Select(program => program.DisplayName).Distinct(StringComparer.OrdinalIgnoreCase).Take(8).ToList();
 
     public int SelectedUninstallCount => InstalledPrograms.Count(program => program.IsSelected);
     public int SelectedLeftoverCount => AppLeftovers.Count(item => item.IsSelected);
@@ -1730,21 +1743,22 @@ public class MainViewModel : ObservableObject
 
         InstallCatalogAppCommand = new RelayCommand(async p =>
         {
-            if (p is CatalogAppModel app && !app.IsInstalling)
+            if (p is CatalogAppModel app && !app.IsInstalling && !IsGlobalBusy)
             {
                 try
                 {
                     app.IsInstalling = true;
                     IsGlobalBusy = true;
                     IsProgressIndeterminate = true;
-                    StatusMessage = $"Установка {app.Name} через Winget...";
+                    StatusMessage = $"Установка {app.Name} через WinGet…";
                     await AppManagerService.InstallAppViaWingetAsync(app.WingetId, AddLog);
-                    _ = RefreshInstalledProgramsAsync();
+                    await RefreshInstalledProgramsAsync();
+                    NotifyUser($"Установка {app.Name} завершена.", "success");
                 }
                 catch (Exception ex)
                 {
                     AddLog($"Ошибка установки: {ex.Message}", LogLevel.Error);
-                    MessageBox.Show($"Не удалось установить {app.Name}.\n{ex.Message}", "Ошибка Winget", MessageBoxButton.OK, MessageBoxImage.Error);
+                    NotifyUser($"Не удалось установить {app.Name}: {ex.Message}", "error");
                 }
                 finally
                 {
@@ -1754,7 +1768,7 @@ public class MainViewModel : ObservableObject
                     IsProgressIndeterminate = false;
                 }
             }
-        });
+        }, p => p is CatalogAppModel app && !app.IsInstalling && !IsGlobalBusy);
 
         UninstallProgramCommand = new RelayCommand(p =>
         {
@@ -1777,7 +1791,7 @@ public class MainViewModel : ObservableObject
         ScanAppLeftoversCommand = new RelayCommand(ExecuteScanAppLeftovers);
         RemoveSelectedLeftoversCommand = new RelayCommand(async () => await ExecuteRemoveSelectedLeftoversAsync(), () => SelectedLeftoverCount > 0 && !IsGlobalBusy);
 
-        RefreshInstalledProgramsCommand = new RelayCommand(async () => await RefreshInstalledProgramsAsync());
+        RefreshInstalledProgramsCommand = new RelayCommand(async () => await RefreshInstalledProgramsAsync(), () => !IsAppsRefreshing);
 
         RestoreStoreCommand = new RelayCommand(async () =>
         {
@@ -1785,10 +1799,15 @@ public class MainViewModel : ObservableObject
             {
                 IsGlobalBusy = true;
                 IsProgressIndeterminate = true;
-                StatusMessage = "Восстановление Microsoft Store...";
+                StatusMessage = "Восстановление Microsoft Store…";
                 await AppManagerService.RestoreMicrosoftStoreAsync(AddLog);
+                NotifyUser("Microsoft Store перерегистрирован.", "success");
             }
-            catch (Exception ex) { AddLog(ex.Message, LogLevel.Error); }
+            catch (Exception ex)
+            {
+                AddLog(ex.Message, LogLevel.Error);
+                NotifyUser($"Не удалось восстановить Microsoft Store: {ex.Message}", "error");
+            }
             finally
             {
                 IsGlobalBusy = false;
@@ -1803,10 +1822,15 @@ public class MainViewModel : ObservableObject
             {
                 IsGlobalBusy = true;
                 IsProgressIndeterminate = true;
-                StatusMessage = "Перерегистрация всех UWP приложений...";
+                StatusMessage = "Перерегистрация UWP-приложений…";
                 await AppManagerService.RestoreAllDefaultUwpAppsAsync(AddLog);
+                NotifyUser("Системные UWP-приложения перерегистрированы.", "success");
             }
-            catch (Exception ex) { AddLog(ex.Message, LogLevel.Error); }
+            catch (Exception ex)
+            {
+                AddLog(ex.Message, LogLevel.Error);
+                NotifyUser($"Не удалось перерегистрировать UWP: {ex.Message}", "error");
+            }
             finally
             {
                 IsGlobalBusy = false;
@@ -3214,6 +3238,8 @@ public class MainViewModel : ObservableObject
 
     public async Task RefreshInstalledProgramsAsync()
     {
+        if (IsAppsRefreshing) return;
+        IsAppsRefreshing = true;
         try
         {
             var list = await AppManagerService.GetInstalledProgramsAsync();
@@ -3230,7 +3256,15 @@ public class MainViewModel : ObservableObject
             FilteredInstalledPrograms.Refresh();
             OnPropertyChanged(nameof(SelectedUninstallCount));
         }
-        catch { }
+        catch (Exception ex)
+        {
+            AddLog($"Не удалось получить список установленных программ: {ex.Message}", LogLevel.Error);
+            NotifyUser($"Не удалось получить список установленных программ: {ex.Message}", "error");
+        }
+        finally
+        {
+            IsAppsRefreshing = false;
+        }
     }
 
     private async Task ExecuteBatchUninstallAsync()
@@ -3240,26 +3274,41 @@ public class MainViewModel : ObservableObject
 
         var confirmation = MessageBox.Show(
             $"Удалить выбранные программы: {selected.Count}?\n\n" +
-            "Для записей с QuietUninstallString будет использован тихий деинсталлятор. " +
-            "Для остальных Windows может показать штатное окно удаления.",
+            "Для MSI-пакетов будет выполнен тихий деинсталлятор, для остальных Windows может показать штатное окно удаления. " +
+            "Удаление каждой программы ограничено ожиданием 10 минут.",
             "Очередь деинсталляции", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirmation != MessageBoxResult.Yes) return;
 
         IsGlobalBusy = true;
         var removedCount = 0;
         var failedCount = 0;
+        var successful = new List<InstalledProgramModel>();
         try
         {
             foreach (var program in selected)
             {
-                var command = program.SupportsQuietUninstall ? program.QuietUninstallString : program.UninstallString;
+                var command = AppManagerService.GetBatchUninstallCommand(program);
                 program.RemovalStatus = program.SupportsQuietUninstall ? "Удаление без интерфейса…" : "Ожидание штатного деинсталлятора…";
                 StatusMessage = $"Удаление: {program.DisplayName}";
                 try
                 {
-                    var exitCode = await AppManagerService.RunUninstallAndWaitAsync(command);
-                    program.RemovalStatus = exitCode == 0 ? "Завершено" : $"Код завершения: {exitCode}";
-                    if (exitCode == 0) removedCount++; else failedCount++;
+                    var result = await AppManagerService.RunUninstallAndWaitAsync(command);
+                    if (result.TimedOut)
+                    {
+                        program.RemovalStatus = "Не завершено за 10 минут";
+                        failedCount++;
+                    }
+                    else if (result.ExitCode is 0 or 3010 or 1641)
+                    {
+                        program.RemovalStatus = result.ExitCode == 0 ? "Завершено" : "Завершено · требуется перезагрузка";
+                        removedCount++;
+                        successful.Add(program);
+                    }
+                    else
+                    {
+                        program.RemovalStatus = $"Код завершения: {result.ExitCode}";
+                        failedCount++;
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -3268,9 +3317,25 @@ public class MainViewModel : ObservableObject
                 }
             }
 
+            if (successful.Count > 0)
+            {
+                foreach (var program in successful)
+                {
+                    if (!_recentlyRemovedPrograms.Any(item => string.Equals(item.DisplayName, program.DisplayName, StringComparison.OrdinalIgnoreCase)))
+                        _recentlyRemovedPrograms.Add(program);
+                }
+                OnPropertyChanged(nameof(RecentlyRemovedAppCount));
+                OnPropertyChanged(nameof(RecentlyRemovedAppNames));
+            }
+
             await RefreshInstalledProgramsAsync();
-            UpdateAppLeftovers(selected);
-            NotifyUser($"Пакетное удаление завершено: {removedCount} успешно, {failedCount} с ошибкой.", failedCount > 0 ? "warning" : "success");
+            if (_recentlyRemovedPrograms.Count > 0)
+                UpdateAppLeftovers(_recentlyRemovedPrograms);
+
+            NotifyUser(
+                $"Пакетное удаление завершено: {removedCount} успешно, {failedCount} с ошибкой." +
+                (successful.Count > 0 ? " Остатки доступны на вкладке «Остатки»." : string.Empty),
+                failedCount > 0 ? "warning" : "success");
         }
         finally
         {
@@ -3281,13 +3346,13 @@ public class MainViewModel : ObservableObject
 
     private void ExecuteScanAppLeftovers()
     {
-        var selected = InstalledPrograms.Where(program => program.IsSelected).ToList();
-        if (selected.Count == 0)
+        if (_recentlyRemovedPrograms.Count == 0)
         {
-            MessageBox.Show("Выберите программы, для которых нужно проверить оставшиеся каталоги.", "Поиск остатков", MessageBoxButton.OK, MessageBoxImage.Information);
+            NotifyUser("Сначала удалите программы на вкладке «Установленные» — остатки ищутся только для программ, удалённых в этом сеансе.", "info");
             return;
         }
-        UpdateAppLeftovers(selected);
+        UpdateAppLeftovers(_recentlyRemovedPrograms);
+        NotifyUser(AppLeftovers.Count == 0 ? "Остатков удалённых программ не найдено." : $"Найдено остатков: {AppLeftovers.Count}.", AppLeftovers.Count == 0 ? "info" : "success");
     }
 
     private void UpdateAppLeftovers(IEnumerable<InstalledProgramModel> programs)
@@ -3311,15 +3376,17 @@ public class MainViewModel : ObservableObject
         var selected = AppLeftovers.Where(item => item.IsSelected).ToList();
         if (selected.Count == 0) return;
         var confirmation = MessageBox.Show(
-            $"Переместить в Корзину выбранные остатки: {selected.Count}?\n\nБудут затронуты только отмеченные каталоги из списка ниже.",
+            $"Переместить в Корзину выбранные остатки: {selected.Count}?\n\nБудут затронуты только отмеченные каталоги из списка ниже. Файлы можно вернуть из Корзины.",
             "Очистка остатков", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirmation != MessageBoxResult.Yes) return;
 
         IsGlobalBusy = true;
         try
         {
-            await Task.Run(() =>
+            var (removed, errors) = await Task.Run(() =>
             {
+                var ok = new List<AppLeftoverModel>();
+                var failed = new List<string>();
                 foreach (var item in selected)
                 {
                     try
@@ -3331,14 +3398,26 @@ public class MainViewModel : ObservableObject
                                 Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
                                 Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                         }
+                        ok.Add(item);
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        failed.Add($"{item.ProgramName}: {ex.Message}");
+                    }
                 }
+                return (ok, failed);
             });
-            foreach (var item in selected) AppLeftovers.Remove(item);
+
+            foreach (var item in removed) AppLeftovers.Remove(item);
             OnPropertyChanged(nameof(HasAppLeftovers));
             OnPropertyChanged(nameof(SelectedLeftoverCount));
-            NotifyUser($"Очистка завершена: {selected.Count} элементов отправлено в Корзину.", "success");
+
+            if (errors.Count == 0)
+                NotifyUser($"Очистка завершена: {removed.Count} элементов отправлено в Корзину.", "success");
+            else if (removed.Count > 0)
+                NotifyUser($"Отправлено в Корзину: {removed.Count}, с ошибкой: {errors.Count}. {errors[0]}", "warning");
+            else
+                NotifyUser($"Не удалось удалить выбранные остатки: {errors[0]}", "error");
         }
         finally
         {

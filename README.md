@@ -3,7 +3,7 @@
 <p align="center"><strong>Локальная инженерная утилита для тонкой настройки, диагностики и обслуживания Windows 10/11.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/krestyan1n/HeroTweaker/releases/tag/v0.9.8"><img src="https://img.shields.io/badge/version-0.9.8-38BDF8?style=for-the-badge" alt="Версия 0.9.8"></a>
+  <a href="https://github.com/krestyan1n/HeroTweaker/tree/release-candidates"><img src="https://img.shields.io/badge/version-0.9.8.1-38BDF8?style=for-the-badge" alt="Версия 0.9.8.1 (release candidate)"></a>
   <a href="#системные-требования"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0EA5E9?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11 x64"></a>
   <a href="#сборка-из-исходников"><img src="https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10"></a>
   <a href="#интерфейс"><img src="https://img.shields.io/badge/UI-React%2019%20%2B%20Vite-06B6D4?style=for-the-badge&logo=react&logoColor=white" alt="React 19 + Vite"></a>
@@ -11,7 +11,7 @@
 
 > HeroTweaker не выполняет действия в фоне: операции запускаются пользователем, а изменения реестра и служб фиксируются в истории для последующего отката. Приложение работает с правами администратора и использует собственные диалоги подтверждения.
 
-**Версия 0.9.8** — диагностический релиз: добавлены раздел «Реестр» с анализом журналов Windows, отчётов WER и реестра с резервным копированием перед очисткой, продвинутые GPU-переключатели MPO, PCIe ASPM и телеметрии NVIDIA/AMD, а также разбор причин скачков времени кадра в бенчмарке. В твиках появились подсказки «Когда не включать», в настройках — история последних 10 релизов GitHub; реализована миграция старых профилей `game_mode_off` → `game_mode_on`, исправлены удаление BitLocker, самообновление, применение темы интерфейса и мелкие ошибки. Сохранены возможности 0.9.7 и исправления 0.9.6.x. Всего 144 обратимых твика, 16 экспериментальных в отдельном списке.
+**Версия 0.9.8.1 (release candidate)** — переработанная вкладка «Приложения»: каталог WinGet из 63 приложений в 10 категориях с отдельной категорией Microsoft и локальными иконками, безопасный поиск и очистка остатков только для программ, удалённых в текущем сеансе, исправленные пакетное удаление MSI, WinGet и восстановление UWP/Store. Сохранены возможности 0.9.8: раздел «Реестр», GPU-переключатели MPO/PCIe ASPM и телеметрии NVIDIA/AMD, разбор скачков времени кадра, подсказки «Когда не включать», история релизов GitHub и миграция профилей `game_mode_off` → `game_mode_on`. Всего 144 обратимых твика, 16 экспериментальных в отдельном списке.
 
 ---
 
@@ -193,8 +193,8 @@
 ## Установка и запуск
 
 1. Скачайте один из файлов в разделе **Releases**:
-   - `HeroTweaker-0.9.8-win-x64-setup.exe` — установщик с выбором папки, ярлыками и штатным деинсталлятором;
-   - `HeroTweaker-0.9.8-win-x64-portable.zip` — портативный архив (данные хранятся в AppData);
+   - `HeroTweaker-0.9.8.1-win-x64-setup.exe` — установщик с выбором папки, ярлыками и штатным деинсталлятором;
+   - `HeroTweaker-0.9.8.1-win-x64-portable.zip` — портативный архив (данные хранятся в AppData);
    - `HeroTweaker-win-x64-update.zip` — ZIP для встроенного автообновления (прикладывается к стабильному релизу);
    - `HeroTweaker-win-x64.zip` — legacy-имя пакета для обновления из 0.9.6.3/0.9.6.4 (содержимое совпадает с `HeroTweaker-win-x64-update.zip`).
 2. Запустите `HeroTweaker.exe`. Релизная сборка self-contained: отдельная установка .NET Runtime не требуется.
@@ -259,7 +259,7 @@ dotnet build HeroTweaker.csproj --no-restore
 ### Полная релизная публикация
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Publish-Release.ps1 -Version 0.9.8
+powershell -ExecutionPolicy Bypass -File .\scripts\Publish-Release.ps1 -Version 0.9.8.1
 ```
 
 Скрипт собирает React/Tailwind-интерфейс, публикует self-contained приложение для `win-x64` и создаёт:
@@ -272,15 +272,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Publish-Release.ps1 -Version 
 После публикации приложения:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Build-Installer.ps1 -Configuration Release -Version 0.9.8 -SkipAppBuild
+powershell -ExecutionPolicy Bypass -File .\scripts\Build-Installer.ps1 -Configuration Release -Version 0.9.8.1 -SkipAppBuild
 ```
 
 Скрипт собирает деинсталлятор и установщик с встроенным payload, а также формирует:
 
-- `artifacts\installer\HeroTweaker-0.9.8-win-x64-setup.exe`
-- `artifacts\installer\HeroTweaker-0.9.8-win-x64-setup.exe.sha256`
-- `artifacts\release\HeroTweaker-0.9.8-win-x64-portable.zip`
-- `artifacts\release\HeroTweaker-0.9.8-win-x64-portable.zip.sha256`
+- `artifacts\installer\HeroTweaker-0.9.8.1-win-x64-setup.exe`
+- `artifacts\installer\HeroTweaker-0.9.8.1-win-x64-setup.exe.sha256`
+- `artifacts\release\HeroTweaker-0.9.8.1-win-x64-portable.zip`
+- `artifacts\release\HeroTweaker-0.9.8.1-win-x64-portable.zip.sha256`
 
 ---
 
@@ -319,7 +319,8 @@ HeroTweakerLLM/
 
 ## Статус и обратная связь
 
-- Текущая версия: **`0.9.8`**.
+- Текущая версия: **`0.9.8.1`** (release candidate).
+- Ветка релиз-кандидатов: [`release-candidates`](https://github.com/krestyan1n/HeroTweaker/tree/release-candidates).
 - Релизы и готовые сборки: [GitHub Releases](https://github.com/krestyan1n/HeroTweaker/releases).
 - Проект активно развивается: идеи, сообщения об ошибках и предложения по улучшению приветствуются в [Issues](https://github.com/krestyan1n/HeroTweaker/issues).
 
