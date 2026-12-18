@@ -106,6 +106,15 @@ public partial class WebShellWindow : Window
             {
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(SendSnapshot));
             }
+            if (args.PropertyName is nameof(MainViewModel.IsAppsRefreshing)
+                or nameof(MainViewModel.SelectedUninstallCount)
+                or nameof(MainViewModel.SelectedLeftoverCount)
+                or nameof(MainViewModel.HasAppLeftovers)
+                or nameof(MainViewModel.RecentlyRemovedAppCount)
+                or nameof(MainViewModel.RecentlyRemovedAppNames))
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(SendSnapshot));
+            }
             if (args.PropertyName is nameof(MainViewModel.UpdateStatus)
                 or nameof(MainViewModel.UpdateProgress)
                 or nameof(MainViewModel.UpdateActionText)
@@ -528,11 +537,13 @@ public partial class WebShellWindow : Window
                         }
 
                         SendSnapshot();
-                        if (category == "Бенчмарк")
-                            await RefreshBenchmarkProcessesAsync();
-                        else if (category == "Приложения")
-                            await RefreshUwpPackagesAsync();
-                        else if (_viewModel.IsGpuAuditVisible)
+            if (category == "Бенчмарк")
+                await RefreshBenchmarkProcessesAsync();
+            else if (category == "Приложения" && _viewModel.AppsSubTabIndex == 3)
+                await RefreshUwpPackagesAsync(markBusy: true);
+            else if (category == "Приложения" && _viewModel.AppsSubTabIndex == 1 && _viewModel.InstalledPrograms.Count == 0)
+                await _viewModel.RefreshInstalledProgramsAsync();
+            else if (_viewModel.IsGpuAuditVisible)
                             await _viewModel.RefreshGpuAuditAsync();
                         if (_viewModel.SelectedCategory == category) SendSnapshot();
                     }
@@ -689,7 +700,10 @@ public partial class WebShellWindow : Window
                     break;
                 case "appsTab":
                     _viewModel.AppsSubTabIndex = Math.Clamp((int)ReadDouble(root, "index"), 0, 3);
-                    if (_viewModel.AppsSubTabIndex == 3) await RefreshUwpPackagesAsync();
+                    if (_viewModel.AppsSubTabIndex == 1 && _viewModel.InstalledPrograms.Count == 0)
+                        await _viewModel.RefreshInstalledProgramsAsync();
+                    else if (_viewModel.AppsSubTabIndex == 3)
+                        await RefreshUwpPackagesAsync(markBusy: true);
                     SendSnapshot();
                     break;
                 case "appsSearch":
@@ -709,7 +723,7 @@ public partial class WebShellWindow : Window
                     await CleanUwpResidualsAsync(ReadString(root, "packageName"), ReadStringArray(root, "ids"));
                     break;
                 case "uwpRefresh":
-                    await RefreshUwpPackagesAsync();
+                    await RefreshUwpPackagesAsync(markBusy: true);
                     SendSnapshot();
                     break;
                 case "uwpStoreSearch":
@@ -1118,12 +1132,16 @@ public partial class WebShellWindow : Window
             {
                 tab = _viewModel.AppsSubTabIndex,
                 search = _viewModel.AppsSearchText,
+                isRefreshing = _viewModel.IsAppsRefreshing,
+                recentlyRemovedCount = _viewModel.RecentlyRemovedAppCount,
+                recentlyRemovedNames = _viewModel.RecentlyRemovedAppNames,
                 catalog = _viewModel.CatalogApps.Select(item => new
                 {
                     id = item.WingetId,
                     name = item.Name,
                     description = item.Description,
                     category = item.Category,
+                    iconUrl = item.IconUrl,
                     isInstalling = item.IsInstalling,
                 }).ToArray(),
                 installed = _viewModel.FilteredInstalledPrograms.Cast<InstalledProgramModel>().Select(item => new
@@ -2391,16 +2409,25 @@ public partial class WebShellWindow : Window
             .OrderByDescending(item => item.WorkingSetMb).ToArray();
     }
 
-    private async Task RefreshUwpPackagesAsync()
+    private async Task RefreshUwpPackagesAsync(bool markBusy = false)
     {
+        bool previousBusy = _uwpBusy;
+        if (markBusy)
+        {
+            _uwpBusy = true;
+            SendSnapshot();
+        }
         try
         {
             _uwpPackages = await UwpPackageService.GetPackagesAsync();
         }
         catch (Exception ex)
         {
-            _uwpPackages = Array.Empty<UwpPackageModel>();
             SendToast($"Не удалось получить список UWP: {ex.Message}", "error");
+        }
+        finally
+        {
+            if (markBusy) _uwpBusy = previousBusy;
         }
     }
 
@@ -2468,6 +2495,7 @@ public partial class WebShellWindow : Window
         SendSnapshot();
         try
         {
+            _uwpResidueSource = package;
             _uwpResiduePackageName = package.Name;
             _uwpResidues = await UwpPackageService.FindResidualsAsync(package);
             SendToast(_uwpResidues.Count == 0 ? "Точных остатков приложения не найдено." : $"Найдено точных остатков: {_uwpResidues.Count}. Проверь список перед очисткой.", _uwpResidues.Count == 0 ? "success" : "progress");
@@ -2496,17 +2524,18 @@ public partial class WebShellWindow : Window
             string? scanError = null;
             try { _uwpResidues = await UwpPackageService.FindResidualsAsync(package); }
             catch (Exception ex) { scanError = ex.Message; }
+            var backupNote = string.IsNullOrWhiteSpace(result.BackupDirectory) ? string.Empty : $" Резервная копия реестра: {result.BackupDirectory}.";
             if (scanError != null)
             {
-                SendToast($"Удалено объектов: {result.Removed}, но обновить список остатков не удалось: {scanError}", "warning");
+                SendToast($"Удалено объектов: {result.Removed}, но обновить список остатков не удалось: {scanError}{backupNote}", "warning");
             }
             else if (result.Errors.Count == 0)
             {
-                SendToast($"Очищено объектов: {result.Removed}. Осталось: {_uwpResidues.Count}.", "success");
+                SendToast($"Очищено объектов: {result.Removed}. Осталось: {_uwpResidues.Count}.{backupNote}", "success");
             }
             else if (result.Removed > 0)
             {
-                SendToast($"Очищено объектов: {result.Removed}. Осталось: {_uwpResidues.Count}. Не удалось удалить: {result.Errors[0]}", "warning");
+                SendToast($"Очищено объектов: {result.Removed}. Осталось: {_uwpResidues.Count}. Не удалось удалить: {result.Errors[0]}{backupNote}", "warning");
             }
             else
             {

@@ -39,7 +39,7 @@ public class InstalledProgramModel : ObservableObject
         set => SetField(ref _isSelected, value);
     }
 
-    private string _removalStatus = "Не выбрано";
+    private string _removalStatus = string.Empty;
     public string RemovalStatus
     {
         get => _removalStatus;

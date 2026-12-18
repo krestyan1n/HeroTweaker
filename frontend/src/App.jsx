@@ -820,43 +820,376 @@ function BenchmarkModule({ data }) {
   </div>
 }
 
+const APP_TABS = [
+  { index: 0, label: 'Каталог', icon: PackageOpen },
+  { index: 1, label: 'Установленные', icon: PackageCheck },
+  { index: 2, label: 'Остатки', icon: RotateCcw },
+  { index: 3, label: 'Системные приложения', icon: Store },
+]
+const APP_CATEGORY_ORDER = ['Microsoft', 'Браузеры', 'Разработка', 'Утилиты', 'Общение', 'Медиа', 'Графика и дизайн', 'Безопасность', 'Облако и файлы', 'Игры']
+const appInitials = name => (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()
+
 function ApplicationsModule({ data }) {
-  const apps = data.applications || { catalog: [], installed: [], leftovers: [], uwp: [], tab: 0 }
+  const apps = data.applications || {}
   const [catalogQuery, setCatalogQuery] = useState('')
+  const [catalogCategory, setCatalogCategory] = useState('Все')
   const [uwpQuery, setUwpQuery] = useState('')
   const [storeQuery, setStoreQuery] = useState('')
   const [selectedStoreCandidate, setSelectedStoreCandidate] = useState(null)
   const [selectedUwpRemoval, setSelectedUwpRemoval] = useState(null)
   const [selectedUwpResidues, setSelectedUwpResidues] = useState(new Set())
-  const catalog = (apps.catalog || []).filter(item => `${item.name} ${item.category} ${item.description}`.toLowerCase().includes(catalogQuery.toLowerCase()))
-  const uwp = (apps.uwp || []).filter(item => `${item.name} ${item.publisher} ${item.status}`.toLowerCase().includes(uwpQuery.toLowerCase()))
-  const uwpResidueIds = (apps.uwpResidues || []).map(item => item.id)
+  const [pendingUwpCleanup, setPendingUwpCleanup] = useState(false)
+  const [brokenIcons, setBrokenIcons] = useState(new Set())
+
+  const busy = !!data.isGlobalBusy
+  const tab = apps.tab ?? 0
+  const catalog = apps.catalog || []
+  const installed = apps.installed || []
+  const leftovers = apps.leftovers || []
+  const uwp = apps.uwp || []
+  const uwpResidues = apps.uwpResidues || []
+  const storeCandidates = apps.storeCandidates || []
+  const isRefreshing = !!apps.isRefreshing
+  const uwpBusy = !!apps.uwpBusy
+  const storeBusy = !!apps.storeSearchBusy || !!apps.storeInstallBusy
+  const recentlyRemovedNames = apps.recentlyRemovedNames || []
+  const normalizedCatalogQuery = catalogQuery.trim().toLowerCase()
+  const normalizedUwpQuery = uwpQuery.trim().toLowerCase()
+
+  const categories = useMemo(() => {
+    const counts = new Map()
+    catalog.forEach(item => {
+      const category = item.category || 'Другое'
+      counts.set(category, (counts.get(category) || 0) + 1)
+    })
+    return [...counts.entries()].sort((a, b) => {
+      const ai = APP_CATEGORY_ORDER.indexOf(a[0])
+      const bi = APP_CATEGORY_ORDER.indexOf(b[0])
+      return (ai < 0 ? APP_CATEGORY_ORDER.length : ai) - (bi < 0 ? APP_CATEGORY_ORDER.length : bi) || a[0].localeCompare(b[0], 'ru')
+    })
+  }, [catalog])
+
+  const filteredCatalog = catalog.filter(item => {
+    if (catalogCategory !== 'Все' && (item.category || 'Другое') !== catalogCategory) return false
+    if (!normalizedCatalogQuery) return true
+    return `${item.name} ${item.category} ${item.description} ${item.id}`.toLowerCase().includes(normalizedCatalogQuery)
+  })
+  const catalogSections = categories
+    .filter(([category]) => catalogCategory === 'Все' || catalogCategory === category)
+    .map(([category, count]) => ({
+      category,
+      count,
+      items: filteredCatalog.filter(item => (item.category || 'Другое') === category),
+    }))
+    .filter(section => section.items.length > 0)
+
+  const filteredUwp = uwp.filter(item => `${item.name} ${item.publisher} ${item.status}`.toLowerCase().includes(normalizedUwpQuery))
+  const uwpResidueIds = uwpResidues.map(item => item.id)
   const uwpResidueSignature = `${apps.uwpResiduePackageName || ''}|${uwpResidueIds.join('|')}`
-  useEffect(() => { setSelectedUwpResidues(new Set(uwpResidueIds)) }, [uwpResidueSignature])
-  const tabs = [['Каталог', 0], ['Установленные', 1], ['Остатки', 2], ['Системные приложения', 3]]
-  return <div className="module-workspace service-workspace">
-    <section className="panel module-toolbar"><div><div className="panel-kicker">WinGet и удаление программ</div><h2>Программы и пакеты</h2></div><div className="segmented-tabs">{tabs.map(([label, index]) => <button key={index} className={apps.tab === index ? 'segment-active' : ''} onClick={() => send('appsTab', { index })}>{label}{index === 1 && apps.selectedUninstallCount > 0 ? ` · ${apps.selectedUninstallCount}` : ''}</button>)}</div></section>
-    {apps.tab === 0 && <>
-      <div className="module-toolbar plain-toolbar"><div className="module-count">{catalog.length} предложений в проверенном каталоге</div><label className="module-search"><Search size={16}/><input value={catalogQuery} onChange={event => setCatalogQuery(event.target.value)} placeholder="Имя, издатель или категория"/></label></div>
-      <div className="catalog-grid">{catalog.map(item => <article className="panel catalog-item" key={item.id}><div className="app-glyph"><PackageOpen size={18}/></div><div className="catalog-copy"><span className="micro-label">{item.category || 'WinGet'}</span><h3>{item.name}</h3><p>{item.description}</p><small>{item.id}</small></div><button className="action-secondary" disabled={item.isInstalling || data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'installCatalogApp', id: item.id })}>{item.isInstalling ? 'Установка…' : <><Download size={16}/>Установить</>}</button></article>)}{!catalog.length && <div className="empty-inline panel">В каталоге нет совпадений по этому запросу.</div>}</div>
-    </>}
-    {apps.tab === 1 && <>
-      <div className="module-toolbar plain-toolbar"><div><div className="module-count">{apps.installed?.length || 0} программ в текущем представлении</div><small className="soft-note">Выбери несколько строк и запусти пакетное удаление одной командой.</small></div><div className="module-actions"><label className="module-search"><Search size={16}/><input value={apps.search || ''} onChange={event => send('appsSearch', { value: event.target.value })} placeholder="Фильтр по установленным"/></label><button className="action-secondary" onClick={() => send('moduleAction', { command: 'refreshApps' })}><RefreshCw size={16}/>Обновить</button><button className="action-primary" disabled={!apps.selectedUninstallCount || data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'uninstallApps' })}><Trash2 size={16}/>Удалить выбранные · {apps.selectedUninstallCount || 0}</button></div></div>
-      <section className="panel table-panel"><div className="app-table app-table-head"><span>Программа</span><span>Версия</span><span>Издатель</span><span>Размер</span><span>Выбрать</span></div><div className="app-table-body">{apps.installed?.map(item => <label className="app-table app-row" key={item.id}><span className="app-name"><b>{item.name}</b><small>{item.removalStatus || item.installDate || 'Приложение Windows'}</small></span><span>{item.version || '—'}</span><span className="ellipsize">{item.publisher || '—'}</span><span>{item.size || '—'}</span><input type="checkbox" checked={item.isSelected} onChange={event => send('appTarget', { kind: 'installed', id: item.id, value: event.target.checked })}/></label>)}{!apps.installed?.length && <div className="empty-workspace"><PackageCheck size={18}/>Нажми «Обновить», чтобы получить список программ.</div>}</div></section>
-    </>}
-    {apps.tab === 2 && <>
-      <div className="module-toolbar plain-toolbar"><div><div className="module-count">Остатки и восстановление системных приложений</div><small className="soft-note">Остатки удаляются по выбранным путям. Восстановление Store и UWP повторно регистрирует системные пакеты.</small></div><div className="module-actions"><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'scanLeftovers' })}><Search size={16}/>Найти остатки</button><button className="action-primary" disabled={!apps.selectedLeftoverCount || data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'removeLeftovers' })}><Trash2 size={16}/>Удалить выбранные · {apps.selectedLeftoverCount || 0}</button></div></div>
-      <section className="panel leftovers-list">{apps.leftovers?.length ? apps.leftovers.map(item => <label className="leftover-row" key={item.id}><input type="checkbox" checked={item.isSelected} onChange={event => send('appTarget', { kind: 'leftover', id: item.id, value: event.target.checked })}/><div><b>{item.program}</b><small>{item.path}</small></div><span>{item.kind}</span></label>) : <div className="empty-workspace"><PackageCheck size={18}/>{apps.hasLeftovers ? 'Найденные остатки не содержат доступных элементов.' : 'Сканирование не запускалось. После удаления программ проверь остаточные записи.'}</div>}</section>
-      <div className="app-repair-actions"><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('storeRestore')}><Store size={16}/>Восстановить регистрацию Store</button><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('storeCacheReset')}><RefreshCw size={16}/>Сбросить кэш Store</button><button className="action-secondary" disabled={data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'restoreUwp' })}><PackageCheck size={16}/>Перерегистрировать системные UWP</button><small className="soft-note">Удаление Microsoft Store Windows не поддерживает. Управление удалением отключено, чтобы не повредить канал установки и обновления приложений.</small></div>
-    </>}
-    {apps.tab === 3 && <>
-      <div className="module-toolbar plain-toolbar"><div><div className="module-count">{uwp.length} встроенных пакетов Microsoft</div><small className="soft-note">Если локальный пакетный файл удалён, ищи приложение в официальном Microsoft Store через WinGet.</small></div><div className="module-actions"><label className="module-search"><Search size={16}/><input value={uwpQuery} onChange={event => setUwpQuery(event.target.value)} placeholder="Фильтр пакетов"/></label><label className="module-search store-query"><Store size={16}/><input value={storeQuery} onChange={event => setStoreQuery(event.target.value)} placeholder="Поиск в Microsoft Store"/></label><button className="action-primary" disabled={!storeQuery.trim()||apps.storeSearchBusy||apps.storeInstallBusy||apps.uwpBusy} onClick={()=>send('uwpStoreSearch',{packageName:storeQuery})}><Search size={16}/>{apps.storeSearchBusy?'Поиск…':'Искать в Store'}</button><button className="action-secondary" disabled={apps.storeInstallBusy||apps.uwpBusy} onClick={() => send('uwpRefresh')}><RefreshCw size={16}/>{apps.uwpBusy?'Выполняется…':'Обновить список'}</button></div></div>
-      <section className="panel uwp-list"><div className="uwp-list-head"><span>Приложение</span><span>Версия</span><span>Состояние</span><span>Действие</span></div>{uwp.map(item=><article className="uwp-row" key={item.name}><div className="uwp-app"><PackageCheck size={16}/><span><b>{item.name.replace(/^Microsoft\./,'').replaceAll('.',' ')}</b><small>{item.name} · {item.publisher || 'Microsoft'}</small></span></div><span>{item.version || '—'}</span><span className={item.isInstalled?'uwp-installed':'uwp-staged'}>{item.status}</span><button className={item.canRemove?'action-secondary':'action-primary'} disabled={data.isGlobalBusy || apps.storeSearchBusy || apps.storeInstallBusy || apps.uwpBusy || (!item.canInstall && !item.canRemove && !item.canSearchStore)} onClick={()=>item.canRemove?setSelectedUwpRemoval(item):item.canSearchStore&&!item.canInstall?send('uwpStoreSearch',{packageName:item.name}):send('uwpAction',{packageName:item.name,action:'install'})}>{item.canRemove?<><Trash2 size={16}/>Удалить</>:item.canInstall?<><Download size={16}/>Установить</>:item.canSearchStore?<><Store size={16}/>Найти в Store</>:'Недоступно'}</button></article>)}{!uwp.length&&<div className="empty-workspace"><PackageCheck size={18}/>Пакеты не загружены или поиск не дал результатов. Используй поле поиска выше, чтобы проверить Microsoft Store.</div>}</section>
-      {!!apps.uwpResidues?.length && <section className="panel uwp-residues"><div className="section-head"><div><div className="panel-kicker">Остатки пакета</div><h2>{apps.uwpResiduePackageName}</h2></div><div className="module-actions"><button className="action-secondary" disabled={apps.uwpBusy||apps.storeInstallBusy} onClick={()=>send('uwpCleanupScan',{packageName:apps.uwpResiduePackageName})}><RefreshCw size={16}/>Пересканировать</button><button className="action-primary" disabled={!selectedUwpResidues.size||data.isGlobalBusy||apps.uwpBusy||apps.storeInstallBusy} onClick={()=>send('uwpCleanupApply',{packageName:apps.uwpResiduePackageName,ids:[...selectedUwpResidues]})}><Trash2 size={16}/>Очистить · {selectedUwpResidues.size}</button></div></div><p>Проверь каждый объект. Служба попадёт в список только если её исполняемый файл находится в каталоге удалённого пакета.</p>{apps.uwpResidues.map(item=><label className="uwp-residue-row" key={item.id}><input type="checkbox" checked={selectedUwpResidues.has(item.id)} onChange={event=>setSelectedUwpResidues(current=>{const next=new Set(current);event.target.checked?next.add(item.id):next.delete(item.id);return next})}/><span><b>{item.kind}</b><small>{item.description}</small><code>{item.path}</code></span></label>)}</section>}
-      {!!apps.storeCandidates?.length && <section className="panel store-candidates"><div><div className="panel-kicker">Microsoft Store · результаты WinGet</div><p>Проверь название и идентификатор: установка будет выполнена только из официального источника Microsoft Store.</p></div>{apps.storeCandidates.map(item=><article key={item.id}><span><b>{item.name}</b><small>{item.id} · {item.version}</small></span><button className="action-primary" disabled={apps.storeInstallBusy||apps.uwpBusy} onClick={()=>setSelectedStoreCandidate(item)}><Download size={16}/>Выбрать</button></article>)}</section>}
-      {selectedStoreCandidate && <div className="repair-modal-backdrop" role="presentation"><section className="repair-modal" role="dialog" aria-modal="true"><div className="panel-kicker">Подтверждение установки</div><h2>{selectedStoreCandidate.name}</h2><p>Приложение будет установлено через официальный источник Microsoft Store.</p><div className="repair-change"><b>Идентификатор Store</b><span>{selectedStoreCandidate.id}</span></div><div className="repair-modal-actions"><button className="action-secondary" onClick={()=>setSelectedStoreCandidate(null)}>Отмена</button><button className="action-primary" disabled={apps.storeInstallBusy||apps.uwpBusy} onClick={()=>{send('uwpStoreInstall',{productId:selectedStoreCandidate.id});setSelectedStoreCandidate(null)}}>{apps.storeInstallBusy?'Установка…':'Подтвердить установку'}</button></div></section></div>}
-      {selectedUwpRemoval && <div className="repair-modal-backdrop" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedUwpRemoval(null)}}><section className="repair-modal" role="dialog" aria-modal="true"><div className="panel-kicker">Удаление UWP-пакета</div><h2>{selectedUwpRemoval.name.replace(/^Microsoft\./,'').replaceAll('.',' ')}</h2><p>Удалится из текущего профиля{selectedUwpRemoval.isProvisioned?' и из образа Windows для новых профилей':''}. После этого будет выполнен поиск точных остатков: данных приложения, ключей реестра с точным именем пакета и связанных служб. Найденное можно будет просмотреть и отметить отдельно.</p><div className="repair-confirm-note">Данные приложения могут содержать локальные настройки и сохранения. Общие компоненты Windows и службы вне каталога пакета не затрагиваются.</div><div className="repair-modal-actions"><button className="action-secondary" onClick={()=>setSelectedUwpRemoval(null)}>Отмена</button><button className="action-primary" disabled={data.isGlobalBusy||apps.uwpBusy||apps.storeInstallBusy} onClick={()=>{send('uwpAction',{packageName:selectedUwpRemoval.name,action:'remove'});setSelectedUwpRemoval(null)}}><Trash2 size={16}/>Удалить пакет</button></div></section></div>}
-    </>}
+  useEffect(() => { setSelectedUwpResidues(new Set()) }, [uwpResidueSignature])
+
+  const toggleUwpResidue = (id, checked) => setSelectedUwpResidues(current => {
+    const next = new Set(current)
+    if (checked) next.add(id)
+    else next.delete(id)
+    return next
+  })
+
+  return <div className="module-workspace apps-workspace">
+    <section className="panel apps-hero">
+      <div className="apps-hero-copy">
+        <div className="panel-kicker">WinGet · установка и обслуживание</div>
+        <h2>Программы и пакеты</h2>
+        <p>Проверенный каталог WinGet, установленные программы, безопасная очистка остатков и системные приложения Windows.</p>
+      </div>
+      <div className="apps-tabs segmented-tabs" role="tablist" aria-label="Разделы приложений">
+        {APP_TABS.map(item => {
+          const Icon = item.icon
+          const active = tab === item.index
+          return <button key={item.index} role="tab" aria-selected={active} className={active ? 'segment-active' : ''} onClick={() => send('appsTab', { index: item.index })}>
+            <Icon size={15}/><span>{item.label}</span>
+            {item.index === 1 && apps.selectedUninstallCount > 0 && <span className="apps-tab-badge">{apps.selectedUninstallCount}</span>}
+          </button>
+        })}
+      </div>
+    </section>
+
+    {tab === 0 && <div className="apps-pane">
+      <div className="panel apps-toolbar">
+        <div>
+          <div className="module-count">{filteredCatalog.length} из {catalog.length} приложений</div>
+          <small className="soft-note">Установка выполняется через WinGet с автоматическим принятием условий источника и пакета.</small>
+        </div>
+        <label className="module-search">
+          <Search size={16}/>
+          <input value={catalogQuery} onChange={event => setCatalogQuery(event.target.value)} placeholder="Название, категория или идентификатор" aria-label="Поиск по каталогу приложений"/>
+        </label>
+      </div>
+
+      <div className="app-category-bar" role="tablist" aria-label="Категории приложений">
+        <button role="tab" aria-selected={catalogCategory === 'Все'} className={`app-category-chip ${catalogCategory === 'Все' ? 'is-active' : ''}`} onClick={() => setCatalogCategory('Все')}>
+          <span>Все</span><small>{catalog.length}</small>
+        </button>
+        {categories.map(([category, count]) => <button key={category} role="tab" aria-selected={catalogCategory === category} className={`app-category-chip ${catalogCategory === category ? 'is-active' : ''}`} onClick={() => setCatalogCategory(category)}>
+          <span>{category}</span><small>{count}</small>
+        </button>)}
+      </div>
+
+      {catalogSections.length ? <div className="catalog-sections">
+        {catalogSections.map(section => <section className="panel catalog-section" key={section.category}>
+          <div className="catalog-section-head">
+            <div><div className="panel-kicker">{section.category === 'Microsoft' ? 'Приложения Microsoft' : 'Категория'}</div><h3>{section.category}</h3></div>
+            <span className="quiet-count">{section.items.length}</span>
+          </div>
+          <div className="catalog-grid">
+            {section.items.map(item => <article className="catalog-card" key={item.id}>
+              <div className="catalog-card-top">
+                {item.iconUrl && !brokenIcons.has(item.id)
+                  ? <img className="catalog-icon" src={item.iconUrl} alt="" loading="lazy" onError={() => setBrokenIcons(current => new Set(current).add(item.id))}/>
+                  : <span className="catalog-mark" aria-hidden="true">{appInitials(item.name)}</span>}
+                <div className="catalog-copy">
+                  <div className="catalog-name-row">
+                    <h4>{item.name}</h4>
+                    {item.category === 'Microsoft' && <span className="catalog-source">Microsoft</span>}
+                  </div>
+                  <code>{item.id}</code>
+                </div>
+              </div>
+              <p>{item.description}</p>
+              <button className="action-primary catalog-install" disabled={item.isInstalling || busy} onClick={() => send('moduleAction', { command: 'installCatalogApp', id: item.id })}>
+                <Download size={15}/>{item.isInstalling ? 'Установка…' : 'Установить'}
+              </button>
+            </article>)}
+          </div>
+        </section>)}
+      </div> : <div className="panel empty-workspace">
+        <PackageOpen size={22}/><b>Ничего не найдено</b><span>Измените запрос или выберите другую категорию каталога.</span>
+      </div>}
+    </div>}
+
+    {tab === 1 && <div className="apps-pane">
+      <div className="panel apps-toolbar">
+        <div>
+          <div className="module-count">{isRefreshing ? 'Обновляю список…' : `${installed.length} программ`}</div>
+          <small className="soft-note">Отметьте несколько строк для пакетного удаления. Для MSI используется тихий деинсталлятор, для остальных — штатный.</small>
+        </div>
+        <div className="apps-toolbar-actions">
+          <label className="module-search">
+            <Search size={16}/>
+            <input value={apps.search || ''} onChange={event => send('appsSearch', { value: event.target.value })} placeholder="Фильтр по названию" aria-label="Поиск установленных программ"/>
+          </label>
+          <button className="action-secondary" disabled={isRefreshing || busy} onClick={() => send('moduleAction', { command: 'refreshApps' })}>
+            <RefreshCw size={15}/>{isRefreshing ? 'Обновляю…' : 'Обновить'}
+          </button>
+          <button className="action-primary" disabled={!apps.selectedUninstallCount || busy} onClick={() => send('moduleAction', { command: 'uninstallApps' })}>
+            <Trash2 size={15}/>Удалить выбранные · {apps.selectedUninstallCount || 0}
+          </button>
+        </div>
+      </div>
+
+      {isRefreshing && !installed.length ? <div className="panel apps-loading">
+        <span className="loader-ring"/><span>Получаю список установленных программ…</span>
+      </div> : <section className="panel table-panel">
+        <div className="app-table app-table-head"><span>Программа</span><span>Версия</span><span>Издатель</span><span>Размер</span><span>Выбор</span></div>
+        <div className="app-table-body">
+          {installed.map(item => <label className={`app-table app-row ${item.isSelected ? 'app-row-selected' : ''}`} key={item.id}>
+            <span className="app-name">
+              <b>{item.name}</b>
+              <small>{item.removalStatus || (item.installDate ? `Установлено ${item.installDate}` : 'Дата установки не указана')}</small>
+            </span>
+            <span>{item.version || '—'}</span>
+            <span className="ellipsize">{item.publisher || '—'}</span>
+            <span>{item.size || '—'}</span>
+            <input type="checkbox" aria-label={`Выбрать ${item.name}`} checked={item.isSelected} onChange={event => send('appTarget', { kind: 'installed', id: item.id, value: event.target.checked })}/>
+          </label>)}
+          {!installed.length && <div className="empty-workspace">
+            <PackageCheck size={22}/><b>Список пока пуст</b><span>Нажми «Обновить», чтобы получить установленные программы.</span>
+          </div>}
+        </div>
+      </section>}
+    </div>}
+
+    {tab === 2 && <div className="apps-pane apps-split-layout">
+      <div className="apps-main-column">
+        <div className="panel apps-toolbar">
+          <div>
+            <div className="module-count">Остатки удалённых программ</div>
+            <small className="soft-note">{apps.recentlyRemovedCount > 0 ? `В этом сеансе удалено программ: ${apps.recentlyRemovedCount}. Поиск идёт только по ним.` : 'Сначала удалите программу на вкладке «Установленные» — остатки ищутся только по успешно удалённым приложениям.'}</small>
+            {!!recentlyRemovedNames.length && <div className="apps-removed-chips">{recentlyRemovedNames.map(name => <span key={name}>{name}</span>)}</div>}
+          </div>
+          <div className="apps-toolbar-actions">
+            <button className="action-secondary" disabled={busy} onClick={() => send('moduleAction', { command: 'scanLeftovers' })}>
+              <Search size={15}/>Найти остатки
+            </button>
+            <button className="action-primary" disabled={!apps.selectedLeftoverCount || busy} onClick={() => send('moduleAction', { command: 'removeLeftovers' })}>
+              <Trash2 size={15}/>В Корзину · {apps.selectedLeftoverCount || 0}
+            </button>
+          </div>
+        </div>
+
+        <section className="panel leftovers-list">
+          {leftovers.length ? leftovers.map(item => <label className="leftover-row" key={item.id}>
+            <input type="checkbox" aria-label={`Выбрать ${item.program}`} checked={item.isSelected} onChange={event => send('appTarget', { kind: 'leftover', id: item.id, value: event.target.checked })}/>
+            <div><b>{item.program}</b><small>{item.path}</small></div>
+            <span className="leftover-kind">{item.kind}</span>
+          </label>) : <div className="empty-workspace">
+            <PackageCheck size={22}/><b>{apps.hasLeftovers ? 'Найденные остатки недоступны' : 'Остатки ещё не искали'}</b>
+            <span>Нажми «Найти остатки» после удаления программы. Каталоги установленных приложений сюда не попадают.</span>
+          </div>}
+        </section>
+      </div>
+
+      <aside className="panel apps-side-panel">
+        <div className="panel-kicker">Системные приложения</div>
+        <h3>Восстановление Store и UWP</h3>
+        <p>Повторная регистрация встроенных пакетов Windows и штатный сброс кэша Microsoft Store.</p>
+        <div className="apps-side-actions">
+          <button className="action-secondary" disabled={busy} onClick={() => send('storeRestore')}><Store size={15}/>Восстановить Store</button>
+          <button className="action-secondary" disabled={busy} onClick={() => send('storeCacheReset')}><RefreshCw size={15}/>Сбросить кэш Store</button>
+          <button className="action-secondary" disabled={busy} onClick={() => send('moduleAction', { command: 'restoreUwp' })}><PackageCheck size={15}/>Перерегистрировать UWP</button>
+        </div>
+        <div className="apps-danger-note"><Info size={15}/><span>Удаление Microsoft Store Windows не поддерживается. Остатки отправляются в Корзину; ошибки показываются в уведомлении.</span></div>
+      </aside>
+    </div>}
+
+    {tab === 3 && <div className="apps-pane">
+      <div className="panel apps-toolbar">
+        <div>
+          <div className="module-count">{filteredUwp.length} из {uwp.length} системных пакетов</div>
+          <small className="soft-note">Встроенные пакеты Microsoft. Недоступные локально приложения можно найти в официальном Microsoft Store.</small>
+        </div>
+        <div className="apps-toolbar-actions">
+          <label className="module-search">
+            <Search size={16}/>
+            <input value={uwpQuery} onChange={event => setUwpQuery(event.target.value)} placeholder="Фильтр пакетов" aria-label="Поиск по системным приложениям"/>
+          </label>
+          <button className="action-secondary" disabled={uwpBusy || storeBusy} onClick={() => send('uwpRefresh')}>
+            <RefreshCw size={15}/>{uwpBusy ? 'Обновляю…' : 'Обновить список'}
+          </button>
+        </div>
+      </div>
+
+      <section className="panel apps-store-search">
+        <div>
+          <div className="panel-kicker">Microsoft Store · WinGet</div>
+          <h3>Найти приложение в Store</h3>
+          <p className="soft-note">Поиск идёт по официальному источнику msstore. Установка — только после подтверждения найденного пакета.</p>
+        </div>
+        <div className="apps-store-controls">
+          <label className="module-search store-query">
+            <Store size={16}/>
+            <input value={storeQuery} onChange={event => setStoreQuery(event.target.value)} placeholder="Например, Notepad или Microsoft Photos" aria-label="Поиск в Microsoft Store"/>
+          </label>
+          <button className="action-primary" disabled={!storeQuery.trim() || storeBusy || uwpBusy} onClick={() => send('uwpStoreSearch', { packageName: storeQuery })}>
+            <Search size={15}/>{apps.storeSearchBusy ? 'Поиск…' : 'Искать в Store'}
+          </button>
+        </div>
+      </section>
+
+      {!!storeCandidates.length && <section className="panel store-candidates">
+        <div className="section-head">
+          <div>
+            <div className="panel-kicker">Microsoft Store · результаты WinGet</div>
+            <h3>Выберите приложение</h3>
+            <p className="soft-note">Проверьте название и идентификатор: установка будет выполнена только из официального источника Microsoft Store.</p>
+          </div>
+        </div>
+        <div className="store-candidate-list">
+          {storeCandidates.map(item => <article key={item.id}>
+            <span><b>{item.name}</b><small>{item.id} · {item.version}</small></span>
+            <button className="action-primary" disabled={storeBusy || uwpBusy} onClick={() => setSelectedStoreCandidate(item)}>
+              <Download size={15}/>Выбрать
+            </button>
+          </article>)}
+        </div>
+      </section>}
+
+      <section className="panel uwp-list">
+        <div className="uwp-list-head"><span>Приложение</span><span>Версия</span><span>Состояние</span><span>Действие</span></div>
+        {uwpBusy && !filteredUwp.length ? <div className="apps-loading"><span className="loader-ring"/><span>Получаю список UWP-пакетов…</span></div> : filteredUwp.map(item => <article className="uwp-row" key={item.name}>
+          <div className="uwp-app">
+            <PackageCheck size={16}/>
+            <span><b>{item.name.replace(/^Microsoft\./, '').replaceAll('.', ' ')}</b><small>{item.name} · {item.publisher || 'Microsoft'}</small></span>
+          </div>
+          <span>{item.version || '—'}</span>
+          <span className={item.isInstalled ? 'uwp-installed' : 'uwp-staged'}>{item.status}</span>
+          <button
+            className={item.canRemove ? 'action-secondary' : 'action-primary'}
+            disabled={busy || storeBusy || uwpBusy || (!item.canInstall && !item.canRemove && !item.canSearchStore)}
+            onClick={() => item.canRemove ? setSelectedUwpRemoval(item) : item.canSearchStore && !item.canInstall ? send('uwpStoreSearch', { packageName: item.name }) : send('uwpAction', { packageName: item.name, action: 'install' })}
+          >
+            {item.canRemove ? <><Trash2 size={15}/>Удалить</> : item.canInstall ? <><Download size={15}/>Установить</> : item.canSearchStore ? <><Store size={15}/>Найти в Store</> : 'Недоступно'}
+          </button>
+        </article>)}
+        {!uwpBusy && !filteredUwp.length && <div className="empty-workspace"><PackageCheck size={22}/><b>Пакеты не найдены</b><span>Измените фильтр или используйте поиск Microsoft Store выше.</span></div>}
+      </section>
+
+      {!!uwpResidues.length && <section className="panel uwp-residues">
+        <div className="section-head">
+          <div><div className="panel-kicker">Остатки пакета</div><h2>{apps.uwpResiduePackageName}</h2></div>
+          <div className="module-actions">
+            <button className="text-action" disabled={uwpBusy || storeBusy} onClick={() => setSelectedUwpResidues(new Set(uwpResidueIds))}>Выбрать все</button>
+            <button className="text-action" disabled={uwpBusy || storeBusy} onClick={() => setSelectedUwpResidues(new Set())}>Снять выбор</button>
+            <button className="action-secondary" disabled={uwpBusy || storeBusy} onClick={() => send('uwpCleanupScan', { packageName: apps.uwpResiduePackageName })}><RefreshCw size={15}/>Пересканировать</button>
+            <button className="action-primary" disabled={!selectedUwpResidues.size || busy || uwpBusy || storeBusy} onClick={() => setPendingUwpCleanup(true)}>
+              <Trash2 size={15}/>Очистить · {selectedUwpResidues.size}
+            </button>
+          </div>
+        </div>
+        <p>Проверь каждый объект. Папки данных перемещаются в Корзину, ключи реестра сначала сохраняются в резервную копию. Служба попадает в список только если её файл находится в каталоге пакета.</p>
+        <div className="uwp-residue-list">
+          {uwpResidues.map(item => <label className="uwp-residue-row" key={item.id}>
+            <input type="checkbox" aria-label={`Выбрать ${item.path}`} checked={selectedUwpResidues.has(item.id)} onChange={event => toggleUwpResidue(item.id, event.target.checked)}/>
+            <span><b>{item.kind}</b><small>{item.description}</small><code>{item.path}</code></span>
+          </label>)}
+        </div>
+      </section>}
+
+      {pendingUwpCleanup && <div className="repair-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPendingUwpCleanup(false) }}>
+        <section className="repair-modal" role="dialog" aria-modal="true" aria-label="Подтверждение очистки остатков UWP">
+          <div className="panel-kicker">Подтверждение очистки</div>
+          <h2>Удалить выбранные остатки?</h2>
+          <p>Будет обработано объектов: {selectedUwpResidues.size} для пакета {apps.uwpResiduePackageName}. Папки данных будут перемещены в Корзину, ключи реестра — удалены после создания резервной копии.</p>
+          <div className="repair-confirm-note">Не удаляйте объекты, если не уверены, что они относятся к удалённому пакету.</div>
+          <div className="repair-modal-actions">
+            <button className="action-secondary" onClick={() => setPendingUwpCleanup(false)}>Отмена</button>
+            <button className="action-primary" disabled={busy || uwpBusy || storeBusy} onClick={() => { send('uwpCleanupApply', { packageName: apps.uwpResiduePackageName, ids: [...selectedUwpResidues] }); setPendingUwpCleanup(false) }}>
+              <Trash2 size={15}/>Очистить
+            </button>
+          </div>
+        </section>
+      </div>}
+
+      {selectedStoreCandidate && <div className="repair-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedStoreCandidate(null) }}>
+        <section className="repair-modal" role="dialog" aria-modal="true" aria-label="Подтверждение установки из Microsoft Store">
+          <div className="panel-kicker">Подтверждение установки</div>
+          <h2>{selectedStoreCandidate.name}</h2>
+          <p>Приложение будет установлено через официальный источник Microsoft Store.</p>
+          <div className="repair-change"><b>Идентификатор Store</b><span>{selectedStoreCandidate.id}</span></div>
+          <div className="repair-modal-actions">
+            <button className="action-secondary" onClick={() => setSelectedStoreCandidate(null)}>Отмена</button>
+            <button className="action-primary" disabled={storeBusy || uwpBusy} onClick={() => { send('uwpStoreInstall', { productId: selectedStoreCandidate.id }); setSelectedStoreCandidate(null) }}>
+              {apps.storeInstallBusy ? 'Установка…' : 'Подтвердить установку'}
+            </button>
+          </div>
+        </section>
+      </div>}
+
+      {selectedUwpRemoval && <div className="repair-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedUwpRemoval(null) }}>
+        <section className="repair-modal" role="dialog" aria-modal="true" aria-label="Удаление UWP-пакета">
+          <div className="panel-kicker">Удаление UWP-пакета</div>
+          <h2>{selectedUwpRemoval.name.replace(/^Microsoft\./, '').replaceAll('.', ' ')}</h2>
+          <p>Удалится из текущего профиля{selectedUwpRemoval.isProvisioned ? ' и из образа Windows для новых профилей' : ''}. После этого будет выполнен поиск точных остатков: данных приложения, ключей реестра с точным именем пакета и связанных служб.</p>
+          <div className="repair-confirm-note">Данные приложения могут содержать локальные настройки и сохранения. Общие компоненты Windows и службы вне каталога пакета не затрагиваются.</div>
+          <div className="repair-modal-actions">
+            <button className="action-secondary" onClick={() => setSelectedUwpRemoval(null)}>Отмена</button>
+            <button className="action-primary" disabled={busy || uwpBusy || storeBusy} onClick={() => { send('uwpAction', { packageName: selectedUwpRemoval.name, action: 'remove' }); setSelectedUwpRemoval(null) }}>
+              <Trash2 size={15}/>Удалить пакет
+            </button>
+          </div>
+        </section>
+      </div>}
+    </div>}
   </div>
 }
 
