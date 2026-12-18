@@ -625,6 +625,21 @@ public static class FrameTimeBenchmarkService
         return CreateFrameTimeResult(frameTimes, Path.GetFileName(filePath));
     }
 
+    public static IReadOnlyList<BenchmarkFrameSample> LoadFramesFromFile(string filePath) => ReadPresentMonFrames(filePath);
+
+    public static IReadOnlyList<BenchmarkTelemetrySample> LoadTelemetryFromFile(string? filePath)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return Array.Empty<BenchmarkTelemetrySample>();
+            return JsonSerializer.Deserialize<List<BenchmarkTelemetrySample>>(File.ReadAllText(filePath)) ?? new List<BenchmarkTelemetrySample>();
+        }
+        catch
+        {
+            return Array.Empty<BenchmarkTelemetrySample>();
+        }
+    }
+
     private static List<BenchmarkFrameSample> ReadPresentMonFrames(string filePath)
     {
         using var reader = new StreamReader(filePath);

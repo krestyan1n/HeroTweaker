@@ -39,6 +39,13 @@ public class TweakViewModel : ObservableObject
         set => SetField(ref _techDetails, value);
     }
 
+    private string _whenNotToUse = string.Empty;
+    public string WhenNotToUse
+    {
+        get => _whenNotToUse;
+        set => SetField(ref _whenNotToUse, value);
+    }
+
     private string _rebootText = "Мгновенно";
     public string RebootText
     {
@@ -108,6 +115,7 @@ public class TweakViewModel : ObservableObject
         IsFeatured = isFeatured;
         Risk = risk;
         UnsupportedOnHome = unsupportedOnHome;
+        WhenNotToUse = TweakGuidance.GetWhenNotToUse(tweak.Id, tweak.Category, risk);
 
         RefreshState();
     }

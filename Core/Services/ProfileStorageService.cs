@@ -29,11 +29,17 @@ public static class ProfileStorageService
             if (!File.Exists(ProfilesPath)) return new List<CustomTweakProfile>();
             var json = File.ReadAllText(ProfilesPath);
             var profiles = JsonSerializer.Deserialize<List<CustomTweakProfile>>(json, JsonOptions) ?? new List<CustomTweakProfile>();
+            var migrated = false;
             foreach (var profile in profiles)
             {
-                profile.TweakIds ??= new List<string>();
+                var originalIds = profile.TweakIds ?? new List<string>();
+                var normalizedIds = TweakIdMigrator.Normalize(originalIds);
+                if (!originalIds.SequenceEqual(normalizedIds, StringComparer.Ordinal))
+                    migrated = true;
+                profile.TweakIds = normalizedIds;
                 if (string.IsNullOrWhiteSpace(profile.Id)) profile.Id = Guid.NewGuid().ToString("N");
             }
+            if (migrated) SaveCustomProfiles(profiles);
             return profiles;
         }
         catch
@@ -60,13 +66,19 @@ public static class ProfileStorageService
             if (!File.Exists(DriftStatePath)) return null;
             var json = File.ReadAllText(DriftStatePath);
             var state = JsonSerializer.Deserialize<DriftState>(json, JsonOptions) ?? new DriftState();
-            state.ExpectedTweakIds ??= new List<string>();
+            var migrated = false;
+            var originalExpectedIds = state.ExpectedTweakIds ?? new List<string>();
+            var normalizedExpectedIds = TweakIdMigrator.Normalize(originalExpectedIds);
+            if (!originalExpectedIds.SequenceEqual(normalizedExpectedIds, StringComparer.Ordinal))
+                migrated = true;
+            state.ExpectedTweakIds = normalizedExpectedIds;
             state.Sessions ??= new List<DriftSessionRecord>();
             foreach (var session in state.Sessions)
             {
                 session.TweakNames ??= new List<string>();
                 if (string.IsNullOrWhiteSpace(session.Id)) session.Id = Guid.NewGuid().ToString("N");
             }
+            if (migrated) SaveDriftState(state);
             return state;
         }
         catch

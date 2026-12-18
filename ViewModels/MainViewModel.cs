@@ -207,6 +207,22 @@ public class MainViewModel : ObservableObject
 
     public bool CanInstallPreviousUpdate => _previousUpdate?.CanInstall == true && !IsUpdateInstalling && !IsPreviousReleaseChecking;
 
+    public ObservableCollection<ReleaseHistoryItem> ReleaseHistory { get; } = new();
+
+    private bool _isReleaseHistoryLoading;
+    public bool IsReleaseHistoryLoading
+    {
+        get => _isReleaseHistoryLoading;
+        private set
+        {
+            if (SetField(ref _isReleaseHistoryLoading, value))
+                OnPropertyChanged(nameof(ReleaseHistoryStatus));
+        }
+    }
+
+    private string _releaseHistoryStatus = "История релизов загрузится при открытии настроек.";
+    public string ReleaseHistoryStatus { get => _releaseHistoryStatus; private set => SetField(ref _releaseHistoryStatus, value); }
+
     public ICommand OpenUpdateUrlCommand { get; }
     public ICommand DismissUpdateCommand { get; }
     public ICommand CheckForUpdatesCommand { get; }
@@ -262,13 +278,14 @@ public class MainViewModel : ObservableObject
     public bool IsProfilesVisible => SelectedCategory == "Профили";
     public bool IsCompatibilityRepairVisible => SelectedCategory == "Починка";
     public bool IsExperimentalVisible => SelectedCategory == "Экспериментальное";
-    public bool IsTweaksVisible => !IsDashboardVisible && !IsDiskVisible && !IsDriversVisible && !IsAppsVisible && !IsSettingsVisible && !IsProfilesVisible && !IsDeveloperVisible && !IsStartupVisible && !IsNetworkVisible && !IsGpuAuditVisible && !IsBenchmarkVisible && !IsCompatibilityRepairVisible && !IsExperimentalVisible;
+    public bool IsTweaksVisible => !IsDashboardVisible && !IsDiskVisible && !IsRegistryVisible && !IsDriversVisible && !IsAppsVisible && !IsSettingsVisible && !IsProfilesVisible && !IsDeveloperVisible && !IsStartupVisible && !IsNetworkVisible && !IsGpuAuditVisible && !IsBenchmarkVisible && !IsCompatibilityRepairVisible && !IsExperimentalVisible;
     public bool IsSearchVisible => IsTweaksVisible;
 
     public string CategorySubtitle => SelectedCategory switch
     {
         "Информация" => "Общее состояние операционной системы, телеметрия в реальном времени и быстрые твики",
         "Диск" => "Интерактивный анализ накопителей DiskTree и глубокая очистка системных кэшей",
+        "Реестр" => "Диагностика реестра по журналам Windows, отчётам WER и состоянию служб и драйверов",
         "Драйверы" => "Поиск обновлений Windows Update, экспорт INF-пакетов и пакетная установка Visual C++",
         "Приложения" => "Каталог проверенного софта Winget, умный деинсталлятор и восстановление UWP Store",
         "Developer" => "Аудит окружения разработки: компиляторы, разрешение бинарников и чистка дубликатов PATH",
@@ -449,6 +466,10 @@ public class MainViewModel : ObservableObject
 
     private GpuAdapterInfo? _activeGpuAdapter;
     public GpuAdapterInfo? ActiveGpuAdapter { get => _activeGpuAdapter; private set => SetField(ref _activeGpuAdapter, value); }
+    private GpuTweaksStateModel _gpuTweaksState = new();
+    public GpuTweaksStateModel GpuTweaksState { get => _gpuTweaksState; private set => SetField(ref _gpuTweaksState, value); }
+    private bool _isGpuTweaksBusy;
+    public bool IsGpuTweaksBusy { get => _isGpuTweaksBusy; private set => SetField(ref _isGpuTweaksBusy, value); }
 
     private string _gpuAuditStatus = "Ожидание аппаратного аудита";
     public string GpuAuditStatus { get => _gpuAuditStatus; private set => SetField(ref _gpuAuditStatus, value); }
@@ -570,6 +591,9 @@ public class MainViewModel : ObservableObject
 
     private bool _isScanningCleanable;
     public bool IsScanningCleanable { get => _isScanningCleanable; set => SetField(ref _isScanningCleanable, value); }
+
+    private string _cleanupOperationText = string.Empty;
+    public string CleanupOperationText { get => _cleanupOperationText; set => SetField(ref _cleanupOperationText, value); }
 
     public string TotalCleanableFormatted
     {
@@ -885,6 +909,7 @@ public class MainViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(IsDashboardVisible));
                 OnPropertyChanged(nameof(IsDiskVisible));
+                OnPropertyChanged(nameof(IsRegistryVisible));
                 OnPropertyChanged(nameof(IsDriversVisible));
                 OnPropertyChanged(nameof(IsAppsVisible));
                 OnPropertyChanged(nameof(IsDeveloperVisible));
@@ -938,9 +963,15 @@ public class MainViewModel : ObservableObject
                     if (value == "AMD GPU")
                         _ = RefreshAmdGpuTuningAsync();
                 }
+                else if (value == "Реестр")
+                {
+                    if (RegistryReport == null && !IsRegistryScanning)
+                        _ = ScanRegistryAsync();
+                }
                 else if (value == "Настройки")
                 {
                     UpdateCacheSizeDisplay();
+                    _ = RefreshReleaseHistoryAsync();
                 }
                 else if (value == "Профили")
                 {
@@ -1157,7 +1188,8 @@ public class MainViewModel : ObservableObject
                        t.Description.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
                        t.Category.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
                        t.UserWhy.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
-                       t.TechDetails.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+                       t.TechDetails.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
+                       t.WhenNotToUse.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
             }
             return SelectedCategory == "Все" || t.Category == SelectedCategory;
         };
@@ -1474,6 +1506,7 @@ public class MainViewModel : ObservableObject
             if (res == MessageBoxResult.Yes)
             {
                 IsScanningCleanable = true;
+                CleanupOperationText = "Очищаю выбранные категории…";
                 try
                 {
                     long freed = await DiskCleanupService.CleanCategoriesAsync(selected);
@@ -1496,6 +1529,7 @@ public class MainViewModel : ObservableObject
                 finally
                 {
                     IsScanningCleanable = false;
+                    CleanupOperationText = string.Empty;
                 }
             }
         }, () => CleanupCategories.Any(c => c.IsSelected && c.SizeBytes > 0) && !IsScanningCleanable);
@@ -1538,7 +1572,7 @@ public class MainViewModel : ObservableObject
         {
             if (IsGlobalBusy) return;
 
-            var targetTweaks = DashboardTweaks.Where(t => t.IsAvailable && (!t.CurrentState || t.HasPendingChange)).ToList();
+            var targetTweaks = DashboardTweaks.Where(t => IsHealthRelevantTweak(t) && t.IsAvailable && (!t.CurrentState || t.HasPendingChange)).ToList();
 
             if (targetTweaks.Count == 0)
             {
@@ -2097,6 +2131,7 @@ public class MainViewModel : ObservableObject
             GpuWindowsChecks.Clear();
             foreach (var check in snapshot.WindowsChecks) GpuWindowsChecks.Add(check);
             GpuNvidiaApiStatus = snapshot.NvidiaApiStatus;
+            try { GpuTweaksState = await GpuOptimizationService.GetStateAsync(); } catch { }
 
             RefreshGpuGameProfiles();
 
@@ -2118,6 +2153,33 @@ public class MainViewModel : ObservableObject
     }
 
     public Task RefreshAmdGpuTuningAsync() => RefreshAmdGpuTuningAsync(allowWhileBusy: false);
+
+    public async Task<(bool Success, string Message)> SetGpuToggleAsync(string id, bool disabled)
+    {
+        if (IsGpuTweaksBusy) return (false, "Выполняется другая операция GPU.");
+        IsGpuTweaksBusy = true;
+        try
+        {
+            var result = id.Trim().ToLowerInvariant() switch
+            {
+                "mpo" => await GpuOptimizationService.SetMpoAsync(disabled),
+                "pcieaspm" => await GpuOptimizationService.SetPcieAspmAsync(disabled),
+                "nvidiatelemetry" => await GpuOptimizationService.SetTelemetryAsync("nvidia", disabled),
+                "amdtelemetry" => await GpuOptimizationService.SetTelemetryAsync("amd", disabled),
+                _ => (false, "Неизвестный переключатель GPU.")
+            };
+            try { GpuTweaksState = await GpuOptimizationService.GetStateAsync(); } catch { }
+            return result;
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+        finally
+        {
+            IsGpuTweaksBusy = false;
+        }
+    }
 
     private async Task RefreshAmdGpuTuningAsync(bool allowWhileBusy)
     {
@@ -2405,6 +2467,8 @@ public class MainViewModel : ObservableObject
                 OnPropertyChanged(nameof(BenchmarkTelemetryComparisonText));
                 OnPropertyChanged(nameof(BenchmarkComparisonWarnings));
             }
+            if (results.Count >= 3)
+                await AnalyzeBenchmarkSpikesAsync(results, results.Select((_, index) => $"Серия {index + 1}").ToList());
             SaveBenchmarkResults();
             BenchmarkStatus = $"Готово: {aggregated.SampleCount:N0} кадров и {aggregated.TelemetrySampleCount:N0} срезов телеметрии ({aggregated.RunSummaryText}). CSV и JSON сохранены локально.";
         }
@@ -2473,6 +2537,9 @@ public class MainViewModel : ObservableObject
             }
 
             BenchmarkOverheadTest = BuildBenchmarkOverheadTest(normal, minimized, presentMonOnly);
+            await AnalyzeBenchmarkSpikesAsync(
+                new[] { normal, minimized, presentMonOnly },
+                new[] { "Обычный захват (UI + телеметрия)", "Свёрнутое окно", "Только PresentMon" });
             SaveBenchmarkResults();
             BenchmarkStatus = BenchmarkOverheadTest.SummaryText;
         }
@@ -2524,6 +2591,199 @@ public class MainViewModel : ObservableObject
         };
     }
 
+    private readonly RegistryDiagnosticsService _registryDiagnosticsService = new();
+
+    public bool IsRegistryVisible => SelectedCategory == "Реестр";
+
+    private RegistryDiagnosticReport? _registryReport;
+    public RegistryDiagnosticReport? RegistryReport
+    {
+        get => _registryReport;
+        private set
+        {
+            if (SetField(ref _registryReport, value))
+                OnPropertyChanged(nameof(RegistrySelectedCount));
+        }
+    }
+
+    private bool _isRegistryScanning;
+    public bool IsRegistryScanning
+    {
+        get => _isRegistryScanning;
+        private set
+        {
+            if (SetField(ref _isRegistryScanning, value))
+                CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private bool _isRegistryCleaning;
+    public bool IsRegistryCleaning
+    {
+        get => _isRegistryCleaning;
+        private set
+        {
+            if (SetField(ref _isRegistryCleaning, value))
+                CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private string _registryOperationText = string.Empty;
+    public string RegistryOperationText { get => _registryOperationText; private set => SetField(ref _registryOperationText, value); }
+
+    private string _registryStatus = "Нажмите «Сканировать», чтобы проверить журналы Windows, отчёты WER и реестр.";
+    public string RegistryStatus { get => _registryStatus; private set => SetField(ref _registryStatus, value); }
+
+    public int RegistrySelectedCount => _registryReport?.Findings.Count(item => item.AutoFixAllowed && item.IsSelected && !item.IsResolved) ?? 0;
+
+    private FrameSpikeDiagnosis? _benchmarkSpikeDiagnosis;
+    public FrameSpikeDiagnosis? BenchmarkSpikeDiagnosis { get => _benchmarkSpikeDiagnosis; private set => SetField(ref _benchmarkSpikeDiagnosis, value); }
+
+    private bool _isSpikeDiagnosisRunning;
+    public bool IsSpikeDiagnosisRunning { get => _isSpikeDiagnosisRunning; private set => SetField(ref _isSpikeDiagnosisRunning, value); }
+
+    private string _spikeDiagnosisStatus = string.Empty;
+    public string SpikeDiagnosisStatus { get => _spikeDiagnosisStatus; private set => SetField(ref _spikeDiagnosisStatus, value); }
+
+    public async Task ScanRegistryAsync()
+    {
+        if (IsRegistryScanning || IsRegistryCleaning) return;
+        IsRegistryScanning = true;
+        RegistryOperationText = "Читаю журнал System…";
+        RegistryStatus = "Сканирую журналы Windows, отчёты WER и реестр…";
+        try
+        {
+            var progress = new Progress<string>(text => RegistryOperationText = text);
+            var report = await _registryDiagnosticsService.ScanAsync(90, progress);
+            RegistryReport = report;
+            RegistryStatus = report.Summary;
+        }
+        catch (Exception ex)
+        {
+            RegistryStatus = $"Не удалось выполнить сканирование реестра: {ex.Message}";
+        }
+        finally
+        {
+            RegistryOperationText = string.Empty;
+            IsRegistryScanning = false;
+        }
+    }
+
+    public void SetRegistryFindingSelected(string id, bool selected)
+    {
+        var finding = RegistryReport?.Findings.FirstOrDefault(item => string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (finding == null || finding.IsResolved || !finding.AutoFixAllowed || finding.IsSelected == selected) return;
+        finding.IsSelected = selected;
+        OnPropertyChanged(nameof(RegistrySelectedCount));
+    }
+
+    public void SelectSafeRegistryFindings()
+    {
+        if (RegistryReport == null) return;
+        foreach (var finding in RegistryReport.Findings)
+        {
+            if (finding.AutoFixAllowed && !finding.IsResolved && string.Equals(finding.Risk, "Safe", StringComparison.OrdinalIgnoreCase))
+                finding.IsSelected = true;
+        }
+        OnPropertyChanged(nameof(RegistrySelectedCount));
+    }
+
+    public async Task CleanRegistrySelectedAsync()
+    {
+        if (RegistryReport == null || IsRegistryScanning || IsRegistryCleaning) return;
+        if (RegistrySelectedCount == 0)
+        {
+            RegistryStatus = "Нет выбранных записей для очистки.";
+            return;
+        }
+        IsRegistryCleaning = true;
+        RegistryOperationText = "Создаю резервную копию и очищаю выбранные записи…";
+        try
+        {
+            var progress = new Progress<string>(text => RegistryOperationText = text);
+            var result = await _registryDiagnosticsService.CleanSelectedAsync(RegistryReport, progress);
+            RegistryStatus = result.Summary;
+            RefreshAuditHistory();
+            OnPropertyChanged(nameof(RegistryReport));
+            OnPropertyChanged(nameof(RegistrySelectedCount));
+        }
+        catch (Exception ex)
+        {
+            RegistryStatus = $"Очистка не выполнена: {ex.Message}";
+        }
+        finally
+        {
+            RegistryOperationText = string.Empty;
+            IsRegistryCleaning = false;
+        }
+    }
+
+    public async Task RestoreRegistryBackupAsync()
+    {
+        if (IsRegistryScanning || IsRegistryCleaning) return;
+        IsRegistryCleaning = true;
+        RegistryOperationText = "Восстанавливаю реестр из резервной копии…";
+        try
+        {
+            var progress = new Progress<string>(text => RegistryOperationText = text);
+            RegistryStatus = await _registryDiagnosticsService.RestoreBackupAsync(RegistryReport?.LastBackupDirectory, progress);
+            RefreshAuditHistory();
+        }
+        catch (Exception ex)
+        {
+            RegistryStatus = $"Восстановление не выполнено: {ex.Message}";
+        }
+        finally
+        {
+            RegistryOperationText = string.Empty;
+            IsRegistryCleaning = false;
+        }
+    }
+
+    private async Task AnalyzeBenchmarkSpikesAsync(IReadOnlyList<FrameTimeBenchmarkResult> runs, IReadOnlyList<string> labels)
+    {
+        if (runs == null || runs.Count == 0) return;
+        IsSpikeDiagnosisRunning = true;
+        SpikeDiagnosisStatus = "Анализирую скачки времени кадра…";
+        try
+        {
+            string outputFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HeroTweaker", "Benchmarks");
+            var series = new List<FrameSpikeSeries>();
+            for (int index = 0; index < runs.Count; index++)
+            {
+                var run = runs[index];
+                string label = index < labels.Count ? labels[index] : $"Серия {index + 1}";
+                string csvPath = Path.IsPathRooted(run.SourceFileName) ? run.SourceFileName : Path.Combine(outputFolder, run.SourceFileName);
+                if (!File.Exists(csvPath)) continue;
+                IReadOnlyList<BenchmarkFrameSample> frames;
+                try { frames = FrameTimeBenchmarkService.LoadFramesFromFile(csvPath); }
+                catch { continue; }
+                string? telemetryPath = run.TelemetryFilePath ?? run.TelemetryFilePaths?.FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(telemetryPath) && !Path.IsPathRooted(telemetryPath))
+                    telemetryPath = Path.Combine(outputFolder, telemetryPath);
+                var telemetry = FrameTimeBenchmarkService.LoadTelemetryFromFile(telemetryPath).ToList();
+                series.Add(new FrameSpikeSeries { Label = label, Frames = frames.ToList(), Telemetry = telemetry });
+            }
+            if (series.Count == 0)
+            {
+                SpikeDiagnosisStatus = "Не удалось прочитать файлы кадров для анализа скачков.";
+                return;
+            }
+            var progress = new Progress<string>(text => SpikeDiagnosisStatus = text);
+            var diagnosis = await Task.Run(() => new FrameSpikeDiagnosisService().Analyze(series, progress));
+            BenchmarkSpikeDiagnosis = diagnosis;
+            SpikeDiagnosisStatus = diagnosis.Summary;
+        }
+        catch (Exception ex)
+        {
+            SpikeDiagnosisStatus = $"Анализ скачков не выполнен: {ex.Message}";
+        }
+        finally
+        {
+            IsSpikeDiagnosisRunning = false;
+        }
+    }
+
     private static string BenchmarkResultsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HeroTweaker", "Benchmarks", "comparison.json");
 
     private void LoadBenchmarkResults()
@@ -2538,6 +2798,7 @@ public class MainViewModel : ObservableObject
             BenchmarkAfter = stored.After;
             BenchmarkAutoResult = stored.AutoResult;
             BenchmarkOverheadTest = stored.OverheadTest;
+            BenchmarkSpikeDiagnosis = stored.SpikeDiagnosis;
             OnPropertyChanged(nameof(HasBenchmarkBaseline));
             OnPropertyChanged(nameof(HasBenchmarkAfter));
             OnPropertyChanged(nameof(HasBenchmarkComparison));
@@ -2554,7 +2815,7 @@ public class MainViewModel : ObservableObject
         {
             var path = BenchmarkResultsPath;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var json = JsonSerializer.Serialize(new StoredBenchmarkResults(BenchmarkBaseline, BenchmarkAfter, BenchmarkAutoResult, BenchmarkOverheadTest), new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(new StoredBenchmarkResults(BenchmarkBaseline, BenchmarkAfter, BenchmarkAutoResult, BenchmarkOverheadTest, BenchmarkSpikeDiagnosis), new JsonSerializerOptions { WriteIndented = true });
             string tempPath = path + ".tmp";
             File.WriteAllText(tempPath, json, new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(tempPath, path, null, ignoreMetadataErrors: true);
@@ -2563,7 +2824,7 @@ public class MainViewModel : ObservableObject
         catch { /* Сам захват важнее необязательного файла сравнения. */ }
     }
 
-    private sealed record StoredBenchmarkResults(FrameTimeBenchmarkResult? Baseline, FrameTimeBenchmarkResult? After, FrameTimeBenchmarkResult? AutoResult = null, BenchmarkOverheadTestResult? OverheadTest = null);
+    private sealed record StoredBenchmarkResults(FrameTimeBenchmarkResult? Baseline, FrameTimeBenchmarkResult? After, FrameTimeBenchmarkResult? AutoResult = null, BenchmarkOverheadTestResult? OverheadTest = null, FrameSpikeDiagnosis? SpikeDiagnosis = null);
 
     private void ExecuteRemoveGpuGameProfile(object? parameter)
     {
@@ -2629,6 +2890,7 @@ public class MainViewModel : ObservableObject
     public async Task RefreshCleanupScanAsync()
     {
         IsScanningCleanable = true;
+        CleanupOperationText = "Сканирую временные данные…";
         try
         {
             var tasks = CleanupCategories.Select(DiskCleanupService.ScanCategoryAsync);
@@ -2638,6 +2900,7 @@ public class MainViewModel : ObservableObject
         finally
         {
             IsScanningCleanable = false;
+            CleanupOperationText = string.Empty;
         }
     }
 
@@ -3809,6 +4072,33 @@ public class MainViewModel : ObservableObject
         catch { }
     }
 
+    public async Task RefreshReleaseHistoryAsync(bool force = false)
+    {
+        if (IsReleaseHistoryLoading) return;
+        if (!force && ReleaseHistory.Count > 0) return;
+
+        IsReleaseHistoryLoading = true;
+        ReleaseHistoryStatus = "Загружаю историю релизов…";
+        try
+        {
+            var releases = await UpdateCheckerService.GetRecentReleasesAsync(10);
+            ReleaseHistory.Clear();
+            foreach (var release in releases) ReleaseHistory.Add(release);
+            ReleaseHistoryStatus = releases.Count > 0
+                ? $"Последние релизы GitHub: {releases.Count} (от {releases[0].Tag} до {releases[releases.Count - 1].Tag})."
+                : "Не удалось загрузить историю релизов GitHub.";
+            OnPropertyChanged(nameof(ReleaseHistory));
+        }
+        catch (Exception ex)
+        {
+            ReleaseHistoryStatus = $"Не удалось загрузить историю релизов: {ex.Message}";
+        }
+        finally
+        {
+            IsReleaseHistoryLoading = false;
+        }
+    }
+
     private async Task ExecuteCheckForUpdatesAsync(bool showResult)
     {
         if (IsUpdateChecking || IsUpdateInstalling) return;
@@ -3818,6 +4108,7 @@ public class MainViewModel : ObservableObject
         {
             var result = await UpdateCheckerService.CheckForUpdatesAsync();
             ApplyUpdateCheckResult(result);
+            _ = RefreshReleaseHistoryAsync(force: true);
             if (showResult)
                 MessageBox.Show(UpdateStatus, "HeroTweaker — обновления", MessageBoxButton.OK,
                     result.HasUpdate && result.CanInstall ? MessageBoxImage.Information : MessageBoxImage.None);
@@ -4225,7 +4516,7 @@ public class MainViewModel : ObservableObject
         };
 
         _allTweaks.Add(vm);
-        if (isFeatured) DashboardTweaks.Add(vm);
+        if (isFeatured && IsHealthRelevantTweak(vm)) DashboardTweaks.Add(vm);
     }
 
     private void SrvTweak(
@@ -4296,7 +4587,7 @@ public class MainViewModel : ObservableObject
         };
 
         _allTweaks.Add(vm);
-        if (isFeatured) DashboardTweaks.Add(vm);
+        if (isFeatured && IsHealthRelevantTweak(vm)) DashboardTweaks.Add(vm);
     }
 
     private void MultiRegTweak(
@@ -4355,7 +4646,7 @@ public class MainViewModel : ObservableObject
         };
 
         _allTweaks.Add(vm);
-        if (isFeatured) DashboardTweaks.Add(vm);
+        if (isFeatured && IsHealthRelevantTweak(vm)) DashboardTweaks.Add(vm);
     }
 
     // =====================================================================================
@@ -4468,7 +4759,7 @@ public class MainViewModel : ObservableObject
                 return;
             }
             displayName = $"Профиль «{custom.Name}»";
-            ids = custom.TweakIds.ToList();
+            ids = TweakIdMigrator.Normalize(custom.TweakIds);
         }
 
         var available = _allTweaks
@@ -4566,7 +4857,7 @@ public class MainViewModel : ObservableObject
             }
 
             var entries = file?.Tweaks ?? new List<ExportedTweakEntry>();
-            var ids = entries.Select(entry => entry.Id).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var ids = TweakIdMigrator.Normalize(entries.Select(entry => entry.Id));
             if (ids.Count == 0)
             {
                 MessageBox.Show("В файле нет твиков для импорта.", "Импорт настроек", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -5795,14 +6086,14 @@ public class MainViewModel : ObservableObject
             techWhy: "Schedule\\Maintenance: MaintenanceDisabled = 1 (DWORD). Отключает выполнение задач автоматического обслуживания; при откате возвращается 0.",
             rebootReq: "Требуется перезагрузка ПК");
 
-        MultiRegTweak("game_mode_off", "Отключить игровой режим Windows", "Отключает автоматическое включение игрового режима Windows для запущенных игр.", "Производительность",
+        MultiRegTweak("game_mode_on", "Включить игровой режим Windows", "Включает игровой режим Windows и разрешает автоматическое переключение для запущенных игр.", "Производительность",
             new[]
             {
-                new MultiRegistryValue(RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 0, 1),
-                new MultiRegistryValue(RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AllowAutoGameMode", 0, 1)
+                new MultiRegistryValue(RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1, 0),
+                new MultiRegistryValue(RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AllowAutoGameMode", 1, 0)
             },
-            userWhy: "Windows перестаёт автоматически включать игровой режим. Влияние зависит от игры; параметр можно вернуть в любой момент.",
-            techWhy: "HKCU\\Software\\Microsoft\\GameBar: AutoGameModeEnabled = 0, AllowAutoGameMode = 0 (DWORD). При откате возвращаются значения 1.",
+            userWhy: "Игровой режим Windows помогает системе меньше отвлекаться на фоновые задачи во время игры и автоматически включается для запущенных игр. Влияние зависит от игры; параметр можно вернуть в любой момент.",
+            techWhy: "HKCU\\Software\\Microsoft\\GameBar: AutoGameModeEnabled = 1, AllowAutoGameMode = 1 (DWORD). При откате возвращаются значения 0 (игровой режим и авто-переключение выключены).",
             rebootReq: "Применяется при следующем запуске игры");
 
         // 3. СЛУЖБЫ

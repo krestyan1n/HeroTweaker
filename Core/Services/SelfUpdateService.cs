@@ -57,6 +57,7 @@ public static class SelfUpdateService
                 Start-Sleep -Seconds 1
             }
             if (Get-Process -Id $TargetPid -ErrorAction SilentlyContinue) { throw 'HeroTweaker did not close in time.' }
+            Start-Sleep -Milliseconds 600
 
             $InstallDirectory = [IO.Path]::GetFullPath($InstallDirectory)
             $StageDirectory = [IO.Path]::GetFullPath($StageDirectory)
@@ -78,21 +79,29 @@ public static class SelfUpdateService
             $oldSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             [void]$oldSet.Add((Normalize-RelativePath $ExecutableName))
             if (Test-Path -LiteralPath $installedManifest) {
-                $oldFiles = @((Get-Content -LiteralPath $installedManifest -Raw -Encoding UTF8 | ConvertFrom-Json).files)
-                foreach ($oldEntry in $oldFiles) {
-                    $oldRawPath = if ($oldEntry -is [string]) { [string]$oldEntry } else { [string]$oldEntry.path }
-                    $oldPath = Normalize-RelativePath $oldRawPath
-                    [void]$oldSet.Add($oldPath)
+                try {
+                    Copy-Item -LiteralPath $installedManifest -Destination (Join-Path $BackupDirectory 'installed-files.json') -Force
+                    $oldFiles = @((Get-Content -LiteralPath $installedManifest -Raw -Encoding UTF8 | ConvertFrom-Json).files)
+                    foreach ($oldEntry in $oldFiles) {
+                        $oldRawPath = if ($oldEntry -is [string]) { [string]$oldEntry } else { [string]$oldEntry.path }
+                        if ([string]::IsNullOrWhiteSpace($oldRawPath)) { continue }
+                        $oldPath = Normalize-RelativePath $oldRawPath
+                        [void]$oldSet.Add($oldPath)
+                    }
                 }
-                Copy-Item -LiteralPath $installedManifest -Destination (Join-Path $BackupDirectory 'installed-files.json') -Force
+                catch {
+                    Write-UpdateLog "Could not read installed-files.json; continuing with directory reconciliation: $($_.Exception.Message)"
+                }
             }
             $installRoot = $InstallDirectory.TrimEnd([char[]]@('\','/'))
-            $uiDirectory = Join-Path $InstallDirectory 'ui-dist'
-            if (Test-Path -LiteralPath $uiDirectory -PathType Container) {
-                foreach ($uiFile in (Get-ChildItem -LiteralPath $uiDirectory -Recurse -File)) {
-                    $relative = $uiFile.FullName.Substring($installRoot.Length).TrimStart([char[]]@('\','/'))
-                    $relative = Normalize-RelativePath $relative
-                    [void]$oldSet.Add($relative)
+            foreach ($uiDirectoryName in @('ui-dist', 'ui-v2')) {
+                $uiDirectory = Join-Path $InstallDirectory $uiDirectoryName
+                if (Test-Path -LiteralPath $uiDirectory -PathType Container) {
+                    foreach ($uiFile in (Get-ChildItem -LiteralPath $uiDirectory -Recurse -File)) {
+                        $relative = $uiFile.FullName.Substring($installRoot.Length).TrimStart([char[]]@('\','/'))
+                        $relative = Normalize-RelativePath $relative
+                        [void]$oldSet.Add($relative)
+                    }
                 }
             }
             $backupSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -170,6 +179,14 @@ public static class SelfUpdateService
             Write-UpdateLog "Updater could not begin: $($_.Exception.Message)"
             $noticePath = Join-Path $DataDirectory 'Updates\pending-error.txt'
             try { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $noticePath) | Out-Null; Set-Content -LiteralPath $noticePath -Value "Не удалось запустить обновление.`r`n`r`n$($_.Exception.Message)" -Encoding UTF8 } catch { }
+            try {
+                if (-not (Get-Process -Id $TargetPid -ErrorAction SilentlyContinue)) {
+                    $fallbackExe = Join-Path ([IO.Path]::GetFullPath($InstallDirectory)) $ExecutableName
+                    if (Test-Path -LiteralPath $fallbackExe -PathType Leaf) {
+                        Start-Process -FilePath $fallbackExe -WorkingDirectory (Split-Path -Parent $fallbackExe) | Out-Null
+                    }
+                }
+            } catch { }
             exit 2
         }
         """;

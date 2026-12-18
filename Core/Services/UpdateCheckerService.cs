@@ -27,6 +27,13 @@ public record UpdateCheckResult(
     long ManifestSize = 0,
     bool IsPreviousVersion = false);
 
+public sealed record ReleaseHistoryItem(
+    string Tag,
+    string Name,
+    string ReleaseUrl,
+    string Notes,
+    string PublishedAt);
+
 public static class UpdateCheckerService
 {
     private const string RepoOwner = "krestyan1n";
@@ -168,6 +175,42 @@ public static class UpdateCheckerService
         catch (Exception ex)
         {
             return EmptyResult($"Не удалось получить список релизов GitHub: {ex.Message}");
+        }
+    }
+
+    public static async Task<IReadOnlyList<ReleaseHistoryItem>> GetRecentReleasesAsync(int limit = 10, CancellationToken ct = default)
+    {
+        try
+        {
+            int bounded = Math.Clamp(limit, 1, 10);
+            string url = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases?per_page=30";
+            using var response = await HttpClient.GetAsync(url, ct);
+            if (!response.IsSuccessStatusCode) return Array.Empty<ReleaseHistoryItem>();
+
+            using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                return Array.Empty<ReleaseHistoryItem>();
+
+            var result = new List<ReleaseHistoryItem>();
+            foreach (var release in doc.RootElement.EnumerateArray())
+            {
+                if (release.TryGetProperty("draft", out var draft) && draft.GetBoolean()) continue;
+                if (release.TryGetProperty("prerelease", out var prerelease) && prerelease.GetBoolean()) continue;
+                string tag = GetString(release, "tag_name");
+                if (string.IsNullOrWhiteSpace(tag)) continue;
+                result.Add(new ReleaseHistoryItem(
+                    tag,
+                    GetString(release, "name"),
+                    GetString(release, "html_url"),
+                    GetString(release, "body"),
+                    GetString(release, "published_at")));
+                if (result.Count >= bounded) break;
+            }
+            return result;
+        }
+        catch
+        {
+            return Array.Empty<ReleaseHistoryItem>();
         }
     }
 

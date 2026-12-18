@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, AppWindow, ArrowDownRight, ArrowRight, ArrowUpRight, AudioWaveform,
-  ChevronDown, ChevronRight, CircleHelp, Command, Copy, Cpu, Disc3, Download, ExternalLink, Gauge, HardDrive,
+  ChevronDown, ChevronRight, CircleHelp, Command, Copy, Cpu, Database, Disc3, Download, ExternalLink, Gauge, HardDrive,
   Info, Layers3, MemoryStick, MonitorCog, Network, PackageCheck, PackageOpen, PanelLeftClose,
   PanelLeftOpen, Plus, RefreshCw, Search, Settings2, ShieldCheck, Store, Trash2,
   Wrench, X, FlaskConical, Usb, RotateCcw, FileText
@@ -17,6 +17,7 @@ const navGroups = [
   ]},
   { label: 'Оборудование', items: [
     { id: 'Диск', name: 'Накопители', icon: HardDrive },
+    { id: 'Реестр', name: 'Реестр', icon: Database },
     { id: 'AMD GPU', name: 'AMD GPU', icon: MonitorCog },
     { id: 'NVIDIA GPU', name: 'NVIDIA GPU', icon: MonitorCog },
     { id: 'Сеть & Пинг', name: 'Сеть', icon: Network },
@@ -38,7 +39,7 @@ const navGroups = [
 ]
 
 const fallback = {
-  version: '0.9.7', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
+  version: '', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
   cpu: null, ram: null, ramDetails: '—', cpuName: 'Определяется…', osName: 'Windows', osBuild: '',
   threads: 0, totalRam: 'RAM —', osArchitecture: '—',
   systemManufacturer: 'Производитель не определён', systemModel: 'Модель не определена',
@@ -191,12 +192,13 @@ function useDesktopBridge() {
   useEffect(() => {
     const host = window.chrome?.webview
     if (!host) {
-      setState(s => ({ ...s, systemReady: true, status: 'Режим предпросмотра — нет соединения с Windows' }))
+      setState(s => ({ ...s, systemReady: false, status: 'Режим предпросмотра — нет соединения с Windows' }))
       return
     }
     const onMessage = e => {
       if (e.data?.type === 'snapshot') setState(s => ({ ...s, ...e.data.payload }))
       if (e.data?.type === 'patch') setState(s => ({ ...s, ...e.data.payload }))
+      if (e.data?.type === 'settingsPatch' && e.data.payload) setState(s => ({ ...s, settings: { ...(s.settings || {}), ...e.data.payload } }))
       if (e.data?.type === 'diskProgress') setState(s => ({ ...s, disk: { ...s.disk, ...e.data.payload.disk } }))
       if (e.data?.type === 'applyProgress') setState(s => ({ ...s, ...e.data.payload }))
       if (e.data?.type === 'driversPatch' && e.data.payload?.drivers) setState(s => ({ ...s, drivers: { ...(s.drivers || {}), ...e.data.payload.drivers } }))
@@ -278,7 +280,9 @@ function App() {
     }
   }, [active])
   useEffect(() => {
-    const selected = data.settings?.themes?.find(theme => theme.id === data.settings?.selectedThemeId)
+    const themes = data.theme?.themes || data.settings?.themes
+    const selectedThemeId = data.theme?.selectedThemeId || data.settings?.selectedThemeId
+    const selected = themes?.find(theme => theme.id === selectedThemeId)
     if (!selected) return
     const hex = selected.color || '#38BDF8'
     const rgb = hex.match(/[\da-f]{2}/gi)?.slice(0, 3).map(value => parseInt(value, 16)).join(',') || '56,189,248'
@@ -292,7 +296,7 @@ function App() {
     root.style.setProperty('--surface-solid', selected.cardBgColor || '#111827')
     root.style.setProperty('--surface-hover', selected.cardHoverColor || '#1E293B')
     root.style.setProperty('--border', `${selected.borderColor || '#1E293B'}99`)
-  }, [data.settings?.selectedThemeId])
+  }, [data.theme?.selectedThemeId, data.settings?.selectedThemeId])
   useEffect(() => {
     if (!data.toast?.id) return
     setToast({ ...data.toast, leaving: false })
@@ -301,7 +305,14 @@ function App() {
     return () => { clearTimeout(exit); clearTimeout(clear) }
   }, [data.toast?.id])
   useEffect(() => {
-    const key = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() } if (e.key === 'Escape') { setQuery(''); searchRef.current?.blur() } }
+    const key = e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCollapsed(false)
+        window.setTimeout(() => searchRef.current?.focus(), 0)
+      }
+      if (e.key === 'Escape') { setQuery(''); searchRef.current?.blur() }
+    }
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key)
   }, [])
 
@@ -312,7 +323,7 @@ function App() {
     <div className="ambient-wash" aria-hidden="true" />
     <header className="titlebar" onPointerDown={e => { if (e.button === 0 && !e.target.closest('button')) send('windowDrag') }} onDoubleClick={() => send('window', { action: 'maximize' })}>
       <div className="brand-mark"><BrandLogo /></div>
-      <div className="brand-copy"><strong>HeroTweaker</strong><span>Системная утилита · v{data.version}</span></div>
+      <div className="brand-copy"><strong>HeroTweaker</strong><span>Системная утилита{data.version ? ` · v${data.version}` : ''}</span></div>
       <div className="titlebar-spacer" />
       <div className="health-gauge" title="Оценка оптимизации"><span>Оптимизация</span><div className="health-segments">{[...Array(10)].map((_, index) => <i key={index} className={data.health != null && data.health >= (index + 1) * 10 ? 'on' : ''} />)}</div><b>{data.health == null ? '—' : data.health}</b></div>
       <div className="telemetry-chip"><span className="signal signal-cyan"/><span>ЦП</span><b>{data.cpu == null ? '—' : `${Math.round(data.cpu)}%`}</b></div>
@@ -330,7 +341,7 @@ function App() {
             {group.items.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${active === item.id ? 'nav-active' : ''}`} title={collapsed ? item.name : undefined} onClick={() => openSection(item.id)}><Icon size={16} strokeWidth={1.5}/>{!collapsed && <span>{item.name}</span>}</button> })}
           </section>)}
         </nav>
-        <div className="sidebar-bottom"><div className="connection-state"><span className={`signal ${data.systemReady ? 'signal-green' : 'signal-cyan'}`}/>{!collapsed && <span>{data.systemReady ? 'Система подключена' : 'Сбор данных'}</span>}</div></div>
+        <div className="sidebar-bottom"><div className="connection-state"><span className={`signal ${data.systemReady ? 'signal-green' : 'signal-cyan'}`}/>{!collapsed && <span>{data.systemReady ? 'Система подключена' : data.status?.startsWith('Режим предпросмотра') ? 'Режим предпросмотра' : 'Сбор данных'}</span>}</div></div>
       </aside>
 
       <main className="main-stage" ref={stageRef}>
@@ -347,7 +358,8 @@ function App() {
                   : active === 'Бенчмарк' ? <BenchmarkModule data={data}/>
                     : active === 'Приложения' ? <ApplicationsModule data={data}/>
                       : active === 'Автозагрузка' ? <StartupModule data={data}/>
-                        : active === 'Драйверы' ? <DriversModule data={data}/>
+                        : active === 'Реестр' ? <RegistryModule data={data}/>
+: active === 'Драйверы' ? <DriversModule data={data}/>
                           : active === 'Developer' ? <DeveloperModule data={data}/>
                             : active === 'Профили' ? <ProfilesModule data={data}/>
                             : active === 'Настройки' ? <SettingsModule data={data}/>
@@ -443,6 +455,8 @@ function Metric({ icon: Icon, label, value, detail, history = [], color = 'blue'
 }
 
 function Overview({ data, openSection }) {
+  const [recommendationsOpen, setRecommendationsOpen] = useState(false)
+  const recommendations = data.healthRecommendations || []
   const busy = !!data.isGlobalBusy || !!data.globalProgress?.active || !!data.tweakApply?.active
   const globalProgress = data.globalProgress
   const inlineProgressVisible = !!globalProgress?.active && !data.tweakApply?.active && !data.tweakApply?.status
@@ -451,7 +465,7 @@ function Overview({ data, openSection }) {
   return <div className="overview-grid">
     <section className="overview-intro panel panel-main">
       <div className="panel-kicker">Оценка оптимизации</div>
-      <div className="health-row"><div className="health-meter"><svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="42" className="health-track"/><circle cx="48" cy="48" r="42" className="health-value" style={{ strokeDasharray: 263.9, strokeDashoffset: 263.9 - (Math.max(0, Math.min(100, data.health ?? 0)) / 100) * 263.9 }}/></svg><div><span>{data.health ?? '—'}</span><small>из 100</small></div></div><div className="health-summary"><h2>{data.healthText || 'Анализ состояния системы'}</h2><p>Активных параметров: {data.activeTweaks ?? 0} · отключённых служб: {data.disabledServices ?? 0}</p><div className="health-actions"><button className="action-primary" disabled={busy} onClick={() => send('action', { command: 'analyzeSystem' })}><Activity size={16}/>Пересчитать оценку</button><button className="action-secondary" disabled={busy} onClick={() => send('action', { command: 'applyRecommendations' })}><ShieldCheck size={16}/>Применить рекомендации</button></div></div></div>
+      <div className="health-row"><div className="health-meter"><svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="42" className="health-track"/><circle cx="48" cy="48" r="42" className="health-value" style={{ strokeDasharray: 263.9, strokeDashoffset: 263.9 - (Math.max(0, Math.min(100, data.health ?? 0)) / 100) * 263.9 }}/></svg><div><span>{data.health ?? '—'}</span><small>из 100</small></div></div><div className="health-summary"><h2>{data.healthText || 'Анализ состояния системы'}</h2><p>Активных параметров: {data.activeTweaks ?? 0} · отключённых служб: {data.disabledServices ?? 0}</p><div className="health-actions"><button className="action-primary" disabled={busy} onClick={() => send('action', { command: 'analyzeSystem' })}><Activity size={16}/>Пересчитать оценку</button><button className="action-secondary" onClick={() => setRecommendationsOpen(true)}><ShieldCheck size={16}/>Посмотреть рекомендации</button></div></div></div>
       <div className="quick-actions"><span className="quick-actions-label">Быстрые действия</span><button disabled={busy} onClick={() => send('action', { command: 'createRestorePoint' })}><ShieldCheck size={16}/>Точка восстановления</button><button disabled={busy} onClick={() => send('action', { command: 'cleanTemp' })}><Trash2 size={16}/>Очистить временные файлы</button><button disabled={busy} onClick={() => send('action', { command: 'cleanTempAndRam' })}><MemoryStick size={16}/>Temp и RAM</button><button disabled={busy} onClick={() => send('action', { command: 'rebootSafeMode' })} title="Сохранить работу и перезагрузить ПК в безопасный режим"><RotateCcw size={16}/>Безопасный режим</button><button onClick={() => openSection('Производительность')}><Wrench size={16}/>Настроить систему</button></div>
       {inlineProgressVisible && <div className="overview-action-progress" role="status" aria-live="polite">
         <div className="apply-bar-head"><div className="apply-bar-title"><Activity size={14}/><span>{globalProgress.status || 'Выполняется действие…'}</span></div><div className="apply-bar-meta">{inlineIndeterminate ? <span>выполняется…</span> : <b>{Math.round(inlinePct)}%</b>}</div></div>
@@ -463,6 +477,16 @@ function Overview({ data, openSection }) {
     <section className="panel drives-panel"><div className="section-head"><div><div className="panel-kicker">Хранение</div><h2>Накопители</h2></div><button className="text-action" onClick={() => openSection('Диск')}>Открыть анализ диска<ArrowRight size={16}/></button></div>{data.drives?.length ? <div className="drive-list">{data.drives.slice(0, 4).map(d => <div className="drive-row" key={d.rootPath}><div className="drive-icon"><Disc3 size={16}/></div><div className="drive-meta"><strong>{d.displayName || d.rootPath}</strong><span>{d.availableFreeSpace} свободно · {d.totalSize}</span><div className="drive-track"><i style={{ width: `${d.usedPercentage}%` }}/></div></div><b>{Math.round(d.usedPercentage)}%</b></div>)}</div> : <div className="empty-inline"><HardDrive size={18}/><span>{data.driveStatus || 'Получаю инвентаризацию томов…'}</span></div>}</section>
     <section className="panel machine-panel"><div className="panel-kicker">Аппаратная конфигурация</div><h2>{data.cpuName}</h2><div className="machine-tags"><span><Cpu size={16}/>{data.threads || '—'} потоков</span><span><MemoryStick size={16}/>{data.totalRam || 'RAM —'}</span></div><div className="hardware-row"><span>GPU</span><strong>{data.gpuName}</strong><button className="subtle-arrow" onClick={() => openSection(data.gpuVendor === 'AMD' ? 'AMD GPU' : data.gpuVendor === 'NVIDIA' ? 'NVIDIA GPU' : 'Драйверы')}><ArrowUpRight size={16}/></button></div></section>
     <section className="panel activity-panel"><div className="section-head"><div><div className="panel-kicker">Обслуживание</div><h2>Инструменты</h2></div><span className="quiet-count">4 действия</span></div><div className="tool-grid"><button disabled={busy} onClick={() => send('action', { command: 'sfcScan' })}><span><ShieldCheck size={16}/></span><b>Проверка SFC</b><small>Целостность файлов Windows</small><ArrowRight size={16}/></button><button disabled={busy} onClick={() => send('action', { command: 'dismRepair' })}><span><Wrench size={16}/></span><b>Восстановление DISM</b><small>Компоненты Windows</small><ArrowRight size={16}/></button><button onClick={() => openSection('Сеть & Пинг')}><span><Network size={16}/></span><b>Сетевой стек</b><small>Диагностика и DNS</small><ArrowRight size={16}/></button><button onClick={() => openSection('Драйверы')}><span><MonitorCog size={16}/></span><b>Драйверы</b><small>Проверка оборудования</small><ArrowRight size={16}/></button></div></section>
+    {recommendationsOpen && <div className="repair-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setRecommendationsOpen(false) }}><section className="repair-modal" role="dialog" aria-modal="true" aria-label="Рекомендации по оптимизации">
+      <div className="panel-kicker">Рекомендации</div>
+      <h2>Что можно улучшить</h2>
+      {recommendations.length ? <div className="recommendation-list">{recommendations.map((item, index) => <article className="recommendation-item" key={`${item.id || item.title || 'rec'}-${index}`}>
+        <div className="recommendation-head"><b>{item.title}</b>{item.category && <span>{item.category}</span>}</div>
+        {item.description && <p>{item.description}</p>}
+        {item.why && <small>{item.why}</small>}
+      </article>)}</div> : <p>Сейчас выраженных узких мест не найдено — оценка оптимизации в порядке.</p>}
+      <div className="repair-modal-actions"><button className="action-primary" onClick={() => setRecommendationsOpen(false)}>Понятно</button></div>
+    </section></div>}
   </div>
 }
 
@@ -518,7 +542,7 @@ function DiskModule({ data }) {
       <div className="disk-table-body">
         {disk.isScanning && <div className="empty-workspace"><span className="loader-ring"/>Сканирую содержимое выбранного расположения…</div>}
         {!disk.isScanning && disk.items?.length === 0 && <div className="empty-workspace"><HardDrive size={18}/>{data.driveStatus || 'Выбери том для анализа'}</div>}
-        {!disk.isScanning && disk.items?.map((item, index) => <div key={`${item.path}-${index}`} className="disk-entry" role={item.isFolder ? 'button' : undefined} tabIndex={item.isFolder ? 0 : -1} onClick={() => item.isFolder && send('diskDrill', { path: item.path })} onKeyDown={event => { if (item.isFolder && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); send('diskDrill', { path: item.path }) } }}>
+        {!disk.isScanning && disk.items?.map((item, index) => <div key={`${item.path}-${index}`} className="disk-entry" role={item.isFolder ? 'button' : undefined} tabIndex={item.isFolder ? 0 : -1} onClick={() => item.isFolder && send('diskDrill', { path: item.path })} onKeyDown={event => { if (event.target !== event.currentTarget) return; if (item.isFolder && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); send('diskDrill', { path: item.path }) } }}>
           <span className="disk-entry-name">{item.isFolder ? <Layers3 size={16}/> : <Disc3 size={16}/>}<b>{item.name}</b></span><span className="disk-entry-size">{item.size}</span><span className="disk-share"><i><b style={{ width: `${Math.min(100, item.percent || 0)}%` }}/></i><small>{(item.percent || 0).toFixed(1)}%</small></span><span className="disk-entry-actions"><button title="Открыть в Проводнике" onClick={event => { event.stopPropagation(); send('diskAction', { action: 'open', path: item.path }) }}><ExternalLink size={14}/></button><button title="Скопировать путь" onClick={event => { event.stopPropagation(); send('diskAction', { action: 'copy', path: item.path }) }}><Copy size={14}/></button><button className="disk-delete" title="Переместить в Корзину" disabled={item.isSynthetic || data.isGlobalBusy} onClick={event => { event.stopPropagation(); send('diskAction', { action: 'delete', path: item.path }) }}><Trash2 size={14}/></button></span><ChevronRight size={16}/>
         </div>)}
       </div></div>
@@ -532,8 +556,14 @@ function DiskModule({ data }) {
 function DiskCleanupModule({ data }) {
   const cleanup = data.disk?.cleanup || { categories: [] }
   const riskNames = { Safe: 'Безопасно', Advanced: 'Требует внимания', Experimental: 'Экспериментально' }
+  const scanning = !!cleanup.isScanning
+  const operationText = cleanup.operationText || (scanning ? 'Сканирую временные данные…' : 'Проверка перед очисткой')
   return <div className="disk-clean-workspace">
-    <section className="panel cleanup-summary"><div><div className="panel-kicker">Анализ категорий</div><h2>{cleanup.isScanning ? 'Сканирую временные данные…' : 'Проверка перед очисткой'}</h2><p>Выбранные категории будут перепроверены перед удалением.</p></div><div className="cleanup-total"><span>Выбрано к удалению</span><b>{cleanup.total || '—'}</b></div></section>
+    <section className="panel cleanup-summary"><div><div className="panel-kicker">Анализ категорий</div><h2>{operationText}</h2><p>Выбранные категории будут перепроверены перед удалением.</p></div><div className="cleanup-total"><span>Выбрано к удалению</span><b>{cleanup.total || '—'}</b></div></section>
+    {scanning && <section className="panel cleanup-progress" role="status" aria-live="polite">
+      <div className="cleanup-progress-head"><span className="loader-ring"/><b>{operationText}</b><span>Подождите, это может занять несколько минут</span></div>
+      <div className="cleanup-progress-track" aria-hidden="true"><i/></div>
+    </section>}
     <section className="panel cleanup-categories">{cleanup.categories?.map(item => <label className="cleanup-category" key={item.id}><input type="checkbox" checked={item.isSelected} disabled={cleanup.isScanning || item.bytes <= 0} onChange={event => send('cleanupTarget', { id: item.id, value: event.target.checked })}/><div className="cleanup-category-copy"><div><b>{item.title}</b><span className={`cleanup-risk risk-${item.risk?.toLowerCase()}`}>{riskNames[item.risk] || item.risk}</span></div><small>{item.description}</small></div><div className="cleanup-category-size"><b>{cleanup.isScanning ? '…' : item.size}</b><small>{item.files ? `${item.files} файлов` : 'нет данных'}</small></div></label>)}{!cleanup.categories?.length && <div className="empty-workspace"><HardDrive size={18}/>Категории очистки не загружены.</div>}</section>
     <div className="cleanup-footer"><span><ShieldCheck size={16}/>Очистка спросит подтверждение и запишет результат в историю изменений.</span><button className="action-primary" disabled={cleanup.isScanning || !cleanup.categories?.some(item => item.isSelected && item.bytes > 0)} onClick={() => send('moduleAction', { command: 'cleanSelectedCategories' })}><Trash2 size={16}/>Очистить · {cleanup.total || '0 Б'}</button></div>
   </div>
@@ -541,12 +571,14 @@ function DiskCleanupModule({ data }) {
 
 function RangeField({ label, value, min, max, step = 1, control, unit = 'МГц', disabled }) {
   const [localValue, setLocalValue] = useState(value)
-  useEffect(() => setLocalValue(value), [value])
+  const draggingRef = useRef(false)
+  useEffect(() => { if (!draggingRef.current) setLocalValue(value) }, [value])
   const hasRange = Number.isFinite(Number(min)) && Number.isFinite(Number(max)) && Number(max) > Number(min)
   const hasValue = value != null && Number.isFinite(Number(value))
   const isDisabled = disabled || !hasRange || !hasValue
   const commit = () => { if (!isDisabled) send('gpuControl', { control, value: Number(localValue) }) }
-  return <label className={`range-field ${isDisabled ? 'range-disabled' : ''}`}><span className="range-title">{label}<b>{hasValue ? `${Math.round(Number(localValue))} ${unit}` : '—'}</b></span><input type="range" min={hasRange ? min : 0} max={hasRange ? max : 0} step={step} value={hasValue ? Number(localValue) : 0} disabled={isDisabled} onChange={e => setLocalValue(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit}/><span className="range-limits">{hasRange ? <><small>{min} {unit}</small><small>{max} {unit}</small></> : <small>Диапазон не сообщает драйвер</small>}</span></label>
+  const finishPointer = () => { if (!draggingRef.current) return; draggingRef.current = false; commit() }
+  return <label className={`range-field ${isDisabled ? 'range-disabled' : ''}`}><span className="range-title">{label}<b>{hasValue ? `${Math.round(Number(localValue))} ${unit}` : '—'}</b></span><input type="range" min={hasRange ? min : 0} max={hasRange ? max : 0} step={step} value={hasValue ? Number(localValue) : 0} disabled={isDisabled} onChange={e => setLocalValue(Number(e.target.value))} onPointerDown={() => { draggingRef.current = true }} onPointerUp={finishPointer} onPointerCancel={() => { draggingRef.current = false }} onBlur={finishPointer} onKeyUp={commit}/><span className="range-limits">{hasRange ? <><small>{min} {unit}</small><small>{max} {unit}</small></> : <small>Диапазон не сообщает драйвер</small>}</span></label>
 }
 
 function GpuModule({ data, active }) {
@@ -558,16 +590,35 @@ function GpuModule({ data, active }) {
   const vram = telemetry.totalMemoryBytes == null
     ? '—'
     : `${(Number(telemetry.usedMemoryBytes || 0) / 1024 ** 3).toFixed(1)} / ${(Number(telemetry.totalMemoryBytes) / 1024 ** 3).toFixed(1)} ГБ`
+  const tweaks = gpu.tweaks || {}
+  const tweaksBusy = !!tweaks.busy
+  const telemetryState = isAmd
+    ? { id: 'amdTelemetry', has: !!tweaks.hasAmdTelemetry, disabled: !!tweaks.amdTelemetryDisabled, items: tweaks.amdTelemetryItems || [], label: 'Отключить AMD-телеметрию (AUEP)', note: 'Отключает только задачи AMD с User Experience / AUEP / Telemetry. AMD External Events Utility и Crash Defender не затрагиваются.' }
+    : { id: 'nvidiaTelemetry', has: !!tweaks.hasNvidiaTelemetry, disabled: !!tweaks.nvidiaTelemetryDisabled, items: tweaks.nvidiaTelemetryItems || [], label: 'Отключить телеметрию NVIDIA', note: 'Отключает только задачи NvTm* / NvTelemetry* и службу NvTelemetryContainer, если она есть. NVDisplay и NvContainer не затрагиваются.' }
+  const runtimeGrid = <>
+    <div className="gpu-runtime-grid">
+      <div><small>Загрузка GPU</small><b>{metric(telemetry.gpuUtilizationPercent, 0, '%')}</b></div>
+      <div><small>Температура</small><b>{metric(telemetry.temperatureC, 0, ' °C')}</b></div>
+      <div><small>Мощность</small><b>{metric(telemetry.powerWatts, 1, ' Вт')}</b></div>
+      <div><small>Частота ядра</small><b>{metric(telemetry.graphicsClockMhz, 0, ' МГц')}</b></div>
+      <div><small>Частота памяти</small><b>{metric(telemetry.memoryClockMhz, 0, ' МГц')}</b></div>
+      <div><small>Видеопамять занята / всего</small><b>{vram}</b></div>
+      <div><small>Контроллер памяти</small><b>{metric(telemetry.memoryUtilizationPercent, 0, '%')}</b></div>
+      <div><small>Вентилятор</small><b>{metric(telemetry.fanPercent, 0, '%')}</b></div>
+    </div>
+    <p className="gpu-runtime-note">{telemetry.apiStatus || 'Датчики ещё не считаны; обновите аудит.'} Только чтение; недоступные показатели показаны прочерком.</p>
+  </>
   return <div className="module-workspace gpu-workspace">
     <section className="gpu-hero panel"><div className="gpu-hero-copy"><div className="panel-kicker">Графический адаптер · {active}</div><h2>{adapter?.name || data.gpuName}</h2><p>{adapter ? `${adapter.vendor} · ${adapter.type} · ${adapter.memory}` : gpu.status || 'Сканирование графического адаптера'}</p></div><div className="gpu-driver"><span className="micro-label">Драйвер</span><b>{adapter?.driver || 'Не сообщает драйвер'}</b><small>{adapter?.driverDate || 'Версия доступна после аудита'}</small></div><button className="action-secondary" onClick={() => send('gpuAction', { command: 'refreshAudit' })}><Activity size={16}/>Обновить аудит</button></section>
     <div className="gpu-columns">
       <section className="panel gpu-audit"><div className="section-head"><div><div className="panel-kicker">Конфигурация</div><h2>Проверки адаптера</h2></div><span className="quiet-count">{gpu.checks?.length || 0} параметров</span></div><div className="audit-list">{gpu.checks?.length ? gpu.checks.map((item, index) => <div className="audit-row" key={`${item.title}-${index}`}><i className={`audit-state audit-${item.severity?.toLowerCase()}`}/><div><b>{item.title}</b><small>{item.details}</small></div><strong>{item.value}</strong></div>) : <div className="empty-inline"><Activity size={16}/>{gpu.status || 'Аудит ещё не выполнен'}</div>}</div></section>
-      <section className="panel gpu-tuning"><div className="section-head"><div><div className="panel-kicker">{isAmd ? 'Ручные параметры' : 'Телеметрия NVIDIA'}</div><h2>{isAmd ? 'Частотные лимиты' : 'Состояние видеокарты'}</h2></div><button className="text-action" disabled={isAmd && gpu.tuningBusy} onClick={() => send('gpuAction', { command: isAmd ? 'refreshTuning' : 'refreshAudit' })}>{gpu.tuningBusy && isAmd ? <><span className="loader-ring"/>Читаю из драйвера…</> : <>{isAmd ? 'Считать из драйвера' : 'Обновить данные'}<ArrowRight size={16}/></>}</button></div>
+      <section className="panel gpu-tuning"><div className="section-head"><div><div className="panel-kicker">{isAmd ? 'Ручные параметры' : 'Телеметрия NVIDIA'}</div><h2>{isAmd ? 'Частотные лимиты' : 'Состояние видеокарты'}</h2><p className="soft-note">{isAmd ? (gpu.tuningAvailable ? 'ADLX: драйвер поддерживает управление частотами и лимитами в безопасных пределах.' : 'ADLX: драйвер не подтвердил поддержку — управление недоступно.') : 'NVML: только чтение телеметрии; управление частотами и напряжением отключено.'}</p></div><button className="text-action" disabled={isAmd && gpu.tuningBusy} onClick={() => send('gpuAction', { command: isAmd ? 'refreshTuning' : 'refreshAudit' })}>{gpu.tuningBusy && isAmd ? <><span className="loader-ring"/>Читаю из драйвера…</> : <>{isAmd ? 'Считать из драйвера' : 'Обновить данные'}<ArrowRight size={16}/></>}</button></div>
         {isAmd ? <>
           {!gpu.tuningAvailable && <div className="tuning-empty"><MonitorCog size={16}/><span>{gpu.tuningStatus || 'Нажми «Считать из драйвера», чтобы проверить доступные диапазоны ADLX.'}</span></div>}
           <div className="slider-stack"><RangeField label="Минимальная частота ядра" value={gpu.minFrequency} min={gpu.minFrequencyLimit} max={gpu.maxFrequencyLimit} control="minFrequency" disabled={!gpu.tuningAvailable || gpu.tuningBusy}/><RangeField label="Максимальная частота ядра" value={gpu.maxFrequency} min={gpu.minFrequencyLimit} max={gpu.maxFrequencyLimit} control="maxFrequency" disabled={!gpu.tuningAvailable || gpu.tuningBusy}/>{gpu.powerLimitAvailable && <RangeField label="Лимит мощности" value={gpu.powerLimit} min={gpu.powerLimitMin} max={gpu.powerLimitMax} unit="%" control="powerLimit" disabled={gpu.tuningBusy}/>}{gpu.vramFrequencyAvailable && <RangeField label="Частота видеопамяти" value={gpu.vramFrequency} min={gpu.vramFrequencyMin} max={gpu.vramFrequencyMax} control="vramFrequency" disabled={gpu.tuningBusy}/>}</div>
           <div className="tuning-footer"><span>{gpu.tuningStatus}</span><div><button className="action-secondary" disabled={!gpu.tuningAvailable || gpu.tuningBusy} onClick={() => send('gpuAction', { command: 'reset' })}>Сбросить</button><button className="action-primary" disabled={!gpu.tuningAvailable || gpu.tuningBusy} onClick={() => send('gpuAction', { command: 'applyCore' })}>Применить ядро</button></div></div>
           {gpu.powerLimitAvailable && <button className="text-action apply-extra" onClick={() => send('gpuAction', { command: 'applyPower' })}>Применить лимит мощности</button>}{gpu.vramFrequencyAvailable && <button className="text-action apply-extra" onClick={() => send('gpuAction', { command: 'applyVram' })}>Применить частоту VRAM</button>}
+          {runtimeGrid}
         </> : <>
           <div className="tuning-empty"><MonitorCog size={16}/><span>{telemetry.apiStatus || gpu.apiStatus || 'Телеметрия NVML ещё не проверена.'} Управление частотами и напряжением здесь не включается, пока драйвер не подтвердит поддерживаемый и безопасный диапазон.</span></div>
           <div className="gpu-runtime-grid">
@@ -584,6 +635,15 @@ function GpuModule({ data, active }) {
         </>}
       </section>
     </div>
+    <section className="panel gpu-tweaks"><div className="section-head"><div><div className="panel-kicker">Продвинутые переключатели</div><h2>GPU-настройки Windows</h2><p className="soft-note">Применяются к Windows и сохраняют исходное состояние для отката. Эффект зависит от игры, драйвера и конфигурации.</p></div><span className="quiet-count">{tweaksBusy ? 'Выполняется…' : 'с откатом'}</span></div>
+      <div className="gpu-tweaks-grid">
+        <article className="gpu-tweak-card"><div className="gpu-tweak-head"><div><b>Отключить MPO (Multi-Plane Overlay)</b><small>Помогает при чёрных экранах, мерцании и проблемах захвата. Не повышает FPS; может потребоваться перезапуск Проводника или Windows.</small></div><label className={`state-toggle ${tweaks.mpoDisabled ? 'state-toggle-on' : ''}`}><input type="checkbox" aria-label="Отключить MPO" checked={!!tweaks.mpoDisabled} disabled={tweaksBusy} onChange={event => send('gpuToggle', { id: 'mpo', disabled: event.target.checked })}/><i/></label></div></article>
+        <article className="gpu-tweak-card"><div className="gpu-tweak-head"><div><b>Отключить PCIe ASPM</b><small>Отключает Link State Power Management для текущей схемы питания. Прирост не гарантирован; возможен рост энергопотребления. {tweaks.pcieAspmSummary}</small></div><label className={`state-toggle ${tweaks.pcieAspmDisabled ? 'state-toggle-on' : ''}`}><input type="checkbox" aria-label="Отключить PCIe ASPM" checked={!!tweaks.pcieAspmDisabled} disabled={tweaksBusy} onChange={event => send('gpuToggle', { id: 'pcieAspm', disabled: event.target.checked })}/><i/></label></div></article>
+        <article className="gpu-tweak-card"><div className="gpu-tweak-head"><div><b>{telemetryState.label}</b><small>{telemetryState.has ? telemetryState.note : 'Компоненты телеметрии не найдены или не установлены.'}</small></div>{telemetryState.has && <label className={`state-toggle ${telemetryState.disabled ? 'state-toggle-on' : ''}`}><input type="checkbox" aria-label={telemetryState.label} checked={telemetryState.disabled} disabled={tweaksBusy} onChange={event => send('gpuToggle', { id: telemetryState.id, disabled: event.target.checked })}/><i/></label>}</div>
+          {telemetryState.items.length > 0 && <div className="gpu-tweak-list">{telemetryState.items.map((item, index) => <div key={`${item.kind}-${item.name}-${index}`}><span>{item.name}{item.path ? ` · ${item.path}` : ''}</span><em>{item.stateText}</em></div>)}</div>}
+        </article>
+      </div>
+    </section>
     <section className="panel gpu-system-links"><div><div className="panel-kicker">Параметры Windows</div><span>Системные страницы управления графикой</span></div><div><button className="action-secondary" onClick={() => send('gpuSystemSetting', { target: 'graphics' })}>Профиль GPU для приложений</button><button className="action-secondary" onClick={() => send('gpuSystemSetting', { target: 'display' })}>Дополнительные параметры дисплея</button><button className="action-secondary" onClick={() => send('gpuSystemSetting', { target: 'device-manager' })}>Диспетчер устройств</button></div></section>
     <section className="panel gpu-profiles"><div className="section-head"><div><div className="panel-kicker">Профили Windows</div><h2>Игровые приложения</h2></div><button className="action-secondary" onClick={() => send('gpuAction', { command: 'addProfile' })}><Plus size={16}/>Добавить .exe</button></div><div className="profile-list">{gpu.profiles?.length ? gpu.profiles.map(profile => <div className="profile-row" key={profile.path}><AppWindow size={16}/><div><b>{profile.name}</b><small>{profile.path}</small></div><span>{profile.preference}</span><button className="icon-button profile-remove" title="Удалить профиль" onClick={() => send('gpuProfileRemove', { path: profile.path })}><X size={16}/></button></div>) : <div className="empty-inline">Профили не добавлены. Они назначают игре предпочтительный GPU через параметры Windows.</div>}</div></section>
   </div>
@@ -594,7 +654,7 @@ function NetworkModule({ data }) {
   return <div className="module-workspace network-workspace">
     <section className="network-device panel"><div><div className="panel-kicker">Физический адаптер</div><h2>{network.selectedAdapterName || 'Адаптер не выбран'}</h2><p>{network.adapters?.find(item => item.id === network.selectedAdapterId)?.description || 'Выбери адаптер с маршрутом по умолчанию'}</p></div><div className="network-device-actions"><label className="adapter-select"><span>Сетевой интерфейс</span><select value={network.selectedAdapterId || ''} onChange={e => send('selectAdapter', { id: e.target.value })}>{network.adapters?.map(adapter => <option key={adapter.id} value={adapter.id}>{adapter.name}{adapter.isDefault ? ' · по умолчанию' : ''}</option>)}</select></label><button className="icon-button" title="Обновить список" onClick={() => send('networkAction', { command: 'refreshAdapters' })}><Activity size={16}/></button></div></section>
     <div className="network-columns"><section className="panel dns-panel"><div className="section-head"><div><div className="panel-kicker">DNS и задержка</div><h2>Проверка DNS-серверов</h2></div><button className="action-primary" disabled={network.isBenchmarking} onClick={() => send('networkAction', { command: 'dnsBenchmark' })}><AudioWaveform size={16}/>{network.isBenchmarking ? 'Измеряю…' : 'Измерить'}</button></div><div className="dns-table-head"><span>Сервер</span><span>Адрес</span><span>Отклик</span><span/></div><div className="dns-list">{network.dnsServers?.map(server => <div className={`dns-row ${server.isCurrent ? 'dns-current' : ''}`} key={server.id}><span className="dns-server"><b>{server.name}</b><small>{server.description}</small></span><span className="dns-address">{server.address}</span><span className={`dns-ping ${server.ping >= 0 && server.ping < 45 ? 'ping-good' : server.ping >= 45 && server.ping < 90 ? 'ping-mid' : server.ping >= 90 ? 'ping-high' : ''}`}>{server.pingText}</span><button className="dns-apply" disabled={server.isCurrent || !network.selectedAdapterId} onClick={() => send('applyDns', { id: server.id })}>{server.isCurrent ? 'Текущий' : 'Применить'}</button></div>)}</div></section>
-      <section className="panel network-tools"><div className="panel-kicker">Адаптер и система</div><h2>Сетевые инструменты</h2><div className="network-state"><span>IP-адрес</span><b>{network.adapters?.find(item => item.id === network.selectedAdapterId)?.ip || '—'}</b></div><div className="network-state"><span>DNS</span><b>{network.adapters?.find(item => item.id === network.selectedAdapterId)?.dns || 'Автоматически'}</b></div><div className="nagle-row"><div><b>Низкая задержка TCP</b><small>{network.isNagleEnabled ? 'Nagle отключён' : 'Стандартные параметры Windows'}</small></div><button className={`state-toggle ${network.isNagleEnabled ? 'state-toggle-on' : ''}`} onClick={() => send('networkAction', { command: 'toggleNagle' })}><i/></button></div><button className="network-tool-button" onClick={() => send('networkAction', { command: 'resetDns' })}><span>Сбросить DNS на DHCP</span><ArrowRight size={16}/></button><button className="network-tool-button" onClick={() => send('networkAction', { command: 'flushDns' })}><span>Очистить DNS-кэш</span><ArrowRight size={16}/></button><button className="network-tool-button network-danger" onClick={() => send('networkAction', { command: 'resetWinsock' })}><span>Сбросить Winsock и TCP/IP</span><ArrowRight size={16}/></button></section></div>
+      <section className="panel network-tools"><div className="panel-kicker">Адаптер и система</div><h2>Сетевые инструменты</h2><div className="network-state"><span>IP-адрес</span><b>{network.adapters?.find(item => item.id === network.selectedAdapterId)?.ip || '—'}</b></div><div className="network-state"><span>DNS</span><b>{network.adapters?.find(item => item.id === network.selectedAdapterId)?.dns || 'Автоматически'}</b></div><div className="nagle-row"><div><b>Низкая задержка TCP</b><small>{network.isNagleEnabled ? 'Nagle отключён' : 'Стандартные параметры Windows'}</small></div><button className={`state-toggle ${network.isNagleEnabled ? 'state-toggle-on' : ''}`} aria-label="Низкая задержка TCP (отключить Nagle)" aria-pressed={!!network.isNagleEnabled} onClick={() => send('networkAction', { command: 'toggleNagle' })}><i/></button></div><button className="network-tool-button" onClick={() => send('networkAction', { command: 'resetDns' })}><span>Сбросить DNS на DHCP</span><ArrowRight size={16}/></button><button className="network-tool-button" onClick={() => send('networkAction', { command: 'flushDns' })}><span>Очистить DNS-кэш</span><ArrowRight size={16}/></button><button className="network-tool-button network-danger" onClick={() => send('networkAction', { command: 'resetWinsock' })}><span>Сбросить Winsock и TCP/IP</span><ArrowRight size={16}/></button></section></div>
     <section className="panel network-rescue"><div className="section-head"><div><div className="panel-kicker">Офлайн-диагностика</div><h2>Восстановление сети</h2></div><span className="quiet-count">Действия выполняются только по нажатию</span></div><div className="rescue-actions"><button className="action-secondary" onClick={() => send('networkAction', { command: 'rescanPnp' })}><RefreshCw size={16}/>Пересканировать PnP</button><button className="action-secondary" onClick={() => send('networkAction', { command: 'installDriverFolder' })}><PackageOpen size={16}/>Установить INF из папки</button><button className="action-secondary" onClick={() => send('networkAction', { command: 'installLoopback' })}><Network size={16}/>Установить Loopback</button><button className="action-secondary" onClick={() => send('networkAction', { command: 'rndisHelp' })}><CircleHelp size={16}/>Мастер USB-модема</button><button className="action-secondary rescue-danger" onClick={() => send('networkAction', { command: 'hardResetStack' })}><Wrench size={16}/>Полный сброс сетевого стека</button></div></section>
   </div>
 }
@@ -616,7 +676,7 @@ function BitLockerCard({ data }) {
       : volume.volumeStatus === 'FullyEncrypted' ? `зашифрован · защита ${volume.isProtectionOn ? 'включена' : 'выключена'}`
         : volume.volumeStatus === 'EncryptionInProgress' ? `идёт шифрование · ${volume.encryptionPercentage}%`
           : `${volume.volumeStatus || 'статус неизвестен'} · ${volume.encryptionPercentage}%`
-  const featureStateLabel = value => ({ Enabled: 'включён', Disabled: 'отключён', DisabledWithPayloadRemoved: 'отключён без файлов компонента', EnablePending: 'включение ожидает перезагрузки', DisablePending: 'отключение ожидает перезагрузки', Superseded: 'заменён' }[value] || value)
+  const featureStateLabel = value => ({ Enabled: 'включён', Disabled: 'отключён', DisabledWithPayloadRemoved: 'отключён без файлов компонента', EnablePending: 'включение ожидает перезагрузки', DisablePending: 'отключение ожидает перезагрузки', RemovePending: 'удаление ожидает перезагрузки', Superseded: 'заменён' }[value] || value)
   const blockedVolumes = volumes.filter(volume => !volume.isFixedVolume && volume.hasProtectionOrEncryption)
   const canRemove = !bitlocker.error && !bitlocker.isLoading && bitlocker.moduleAvailable && !bitlocker.isFeatureRemoved && !bitlocker.isRemovalPending && !bitlocker.hasUnsupportedProtectedVolumes && !bitlocker.hasDecryptionInProgress && !bitlocker.isRemoving && !bitlocker.isBusy
   const stateTitle = bitlocker.isFeatureRemoved ? 'BitLocker удалён из Windows'
@@ -665,7 +725,7 @@ function ExperimentalModule({ data }) {
     <TweakModule active="Экспериментальное" data={data}/>
     <BitLockerCard data={data}/>
     <section className="panel experimental-device"><div className="experimental-device-icon"><Usb size={20}/></div><div className="experimental-device-copy"><span className="panel-kicker">Мышь и контроллер</span><select value={selected?.mouseId || ''} disabled={experimental.isBusy} onChange={event=>send('experimentalMouseSelect',{mouseId:event.target.value})}>{experimental.mice?.map(item=><option key={item.mouseId} value={item.mouseId}>{item.mouseName}</option>)}</select><b>{selected?.controllerName || 'PCI USB-контроллер не найден'}</b><small>{selected ? `${selected.msiStatus} · текущий приоритет: ${selected.priorityText}` : 'Подключи мышь напрямую к USB-порту компьютера и обнови список.'}</small></div><button className="action-secondary" disabled={experimental.isBusy} onClick={()=>send('experimentalMouseRefresh')}><RefreshCw size={16}/>Обновить</button></section>
-    <section className="panel experimental-toggle-panel"><div><div className="panel-kicker">Приоритет прерываний устройства</div><h3>Высокий приоритет контроллера</h3><p>Параметр записывается в конфигурацию выбранного контроллера. Для действия нужны права администратора и перезагрузка Windows.</p></div><label className={`state-toggle experimental-toggle ${selected?.isHighPriority?'state-toggle-on':''}`}><input type="checkbox" checked={!!selected?.isHighPriority} disabled={!selected?.canToggle||experimental.isBusy} onChange={event=>send('experimentalMouseToggle',{enabled:event.target.checked})}/><i/></label></section>
+    <section className="panel experimental-toggle-panel"><div><div className="panel-kicker">Приоритет прерываний устройства</div><h3>Высокий приоритет контроллера</h3><p>Параметр записывается в конфигурацию выбранного контроллера. Для действия нужны права администратора и перезагрузка Windows.</p></div><label className={`state-toggle experimental-toggle ${selected?.isHighPriority?'state-toggle-on':''}`}><input type="checkbox" aria-label="Высокий приоритет контроллера мыши" checked={!!selected?.isHighPriority} disabled={!selected?.canToggle||experimental.isBusy} onChange={event=>send('experimentalMouseToggle',{enabled:event.target.checked})}/><i/></label></section>
     {!experimental.mice?.length&&<div className="panel empty-inline">Контроллер мыши не обнаружен. Обнови устройства или подключи USB-мышь.</div>}
   </div>
 }
@@ -687,9 +747,20 @@ function TweakModule({ active, data }) {
         </div>
       </div>
     </section>
-    <div className="tweak-list">{tweaks.length ? tweaks.map(item => <article className={`panel tweak-row ${item.hasPending ? 'tweak-pending' : ''} ${item.unsupportedOnHome ? 'tweak-unsupported' : ''}`} key={item.id}><div className="tweak-main"><div className="tweak-icon"><Wrench size={16}/></div><div className="tweak-copy"><div className="tweak-title"><h3>{item.name}</h3><span className={`risk-tag risk-${riskClass(item)}`}>{item.unsupportedOnHome ? 'Не поддерживается на Home' : item.risk}</span>{item.reboot && item.reboot !== 'Мгновенно' && <span className="reboot-tag">Перезапуск: {item.reboot}</span>}</div><p>{item.description}</p>{item.expanded && <div className="tweak-details">{item.userWhy && <p><b>Зачем:</b> {item.userWhy}</p>}{item.technicalDetails && <p><b>Технически:</b> {item.technicalDetails}</p>}</div>}</div><label className="toggle-control" title={item.unsupportedOnHome ? 'Твик не поддерживается в Windows Home' : undefined}><input type="checkbox" checked={item.targetState} disabled={data.isGlobalBusy || item.unsupportedOnHome} onChange={e => send('tweakTarget', { id: item.id, value: e.target.checked })}/><i/></label></div><div className="tweak-meta"><span className={item.currentState ? 'state-active' : ''}>{item.unsupportedOnHome ? 'Недоступно в Windows Home' : item.hasPending ? 'Ожидает применения' : item.currentState ? 'Включено' : 'Выключено'}</span><button onClick={() => send('tweakExpand', { id: item.id })}>{item.expanded ? 'Скрыть детали' : 'Технические детали'}<ChevronDown size={14}/></button></div></article>) : <div className="panel empty-inline tweak-empty"><Wrench size={18}/>{data.searchText ? 'Совпадений нет' : `Для раздела «${active}» твики не найдены`}</div>}</div>
+    <div className="tweak-list">{tweaks.length ? tweaks.map(item => <article className={`panel tweak-row ${item.hasPending ? 'tweak-pending' : ''} ${item.unsupportedOnHome ? 'tweak-unsupported' : ''}`} key={item.id}><div className="tweak-main"><div className="tweak-icon"><Wrench size={16}/></div><div className="tweak-copy"><div className="tweak-title"><h3>{item.name}</h3><span className={`risk-tag risk-${riskClass(item)}`}>{item.unsupportedOnHome ? 'Не поддерживается на Home' : item.risk}</span>{item.reboot && item.reboot !== 'Мгновенно' && <span className="reboot-tag">Перезапуск: {item.reboot}</span>}</div><p>{item.description}</p>{item.expanded && <div className="tweak-details">{item.userWhy && <p><b>Зачем:</b> {item.userWhy}</p>}{item.whenNotToUse && <p className="tweak-caution"><b>Когда не включать:</b> {item.whenNotToUse}</p>}{item.technicalDetails && <p><b>Технически:</b> {item.technicalDetails}</p>}</div>}</div><label className="toggle-control" title={item.unsupportedOnHome ? 'Твик не поддерживается в Windows Home' : undefined}><input type="checkbox" checked={item.targetState} disabled={data.isGlobalBusy || item.unsupportedOnHome} onChange={e => send('tweakTarget', { id: item.id, value: e.target.checked })}/><i/></label></div><div className="tweak-meta"><span className={item.currentState ? 'state-active' : ''}>{item.unsupportedOnHome ? 'Недоступно в Windows Home' : item.hasPending ? 'Ожидает применения' : item.currentState ? 'Включено' : 'Выключено'}</span><button onClick={() => send('tweakExpand', { id: item.id })}>{item.expanded ? 'Скрыть детали' : 'Технические детали'}<ChevronDown size={14}/></button></div></article>) : <div className="panel empty-inline tweak-empty"><Wrench size={18}/>{data.searchText ? 'Совпадений нет' : `Для раздела «${active}» твики не найдены`}</div>}</div>
     <div className="workspace-note"><ShieldCheck size={16}/>Переключатели сначала формируют список изменений. Системные настройки меняются только после нажатия «Применить».</div>
   </div>
+}
+
+function SpikeDiagnosisPanel({ diagnosis }) {
+  return <section className="panel benchmark-spike-diagnosis">
+    <div className="section-head"><div><div className="panel-kicker">Диагностика 3 серий · причина скачков кадра</div><h2>{diagnosis.PrimaryCause || 'Анализ скачков времени кадра'}</h2></div><span className="device-state"><i/>{diagnosis.Confidence || 'низкая'} уверенность</span></div>
+    <p className="soft-note">{diagnosis.Summary}</p>
+    {diagnosis.Episodes?.length ? <div className="spike-episode-list">{diagnosis.Episodes.slice(0, 8).map((episode, index) => <div className="spike-episode" key={index}><span>{episode.SeriesLabel || `Серия ${episode.SeriesIndex + 1}`}</span><b>{Number(episode.StartSeconds || 0).toFixed(1)} с</b><span>пик {Math.round(Number(episode.PeakFrameTimeMs || 0))} мс</span><small>порог {Math.round(Number(episode.ThresholdMs || 0))} мс · кадров {episode.SlowFrames}</small></div>)}</div> : null}
+    {diagnosis.Evidence?.length ? <ul className="spike-evidence">{diagnosis.Evidence.map((item, index) => <li key={index}><b>{item.Source}{item.Metric ? ` · ${item.Metric}` : ''}:</b> {item.Summary}</li>)}</ul> : null}
+    {diagnosis.AlternativeCauses?.length ? <p className="soft-note">Альтернативные причины: {diagnosis.AlternativeCauses.join(', ')}</p> : null}
+    {diagnosis.Recommendations?.length ? <div className="spike-recommendations">{diagnosis.Recommendations.map((item, index) => <article key={index}><b>{item.Title}</b><p>{item.Details}</p></article>)}</div> : null}
+  </section>
 }
 
 function BenchmarkModule({ data }) {
@@ -743,6 +814,8 @@ function BenchmarkModule({ data }) {
     {benchmark.overheadTest && <section className="panel benchmark-overhead"><div className="section-head"><div><div className="panel-kicker">Контрольный тест · 3 серии по 60 с</div><h2>Собственная нагрузка HeroTweaker</h2></div><span className="device-state"><i/>{benchmark.overheadTest.NoticeableImpact ? 'заметный вклад' : 'в пределах погрешности'}</span></div><div className="benchmark-stats">{[[ 'Серия 1 · UI + телеметрия', benchmark.overheadTest.Normal ], [ 'Серия 2 · свёрнуто, UI остановлен', benchmark.overheadTest.Minimized ], [ 'Серия 3 · только PresentMon', benchmark.overheadTest.PresentMonOnly ]].map(([label, series]) => series && <div key={label}><small>{label}</small><b>{format(series.AverageFps, 1, ' FPS')}</b><span className="soft-note">1% low {format(series.OnePercentLowFps, 1, ' FPS')} · ЦП HeroTweaker {format(series.AverageHeroCpuPercent, 2, '%')} / пик {format(series.PeakHeroCpuPercent, 2, '%')} · ОЗУ {format(series.AverageHeroRamMb, 0, ' МБ')} · потоков {format(series.AverageHeroThreads, 1, '')}</span></div>)}</div><p className="soft-note">{benchmark.overheadTest.SummaryText}</p></section>}
     <div className="benchmark-pair">{[["До изменений", baseline, 'baseline'], ["После изменений", after, 'after']].map(([label, result, kind]) => <section className={`panel benchmark-card ${result ? 'benchmark-ready' : ''}`} key={kind}><div className="section-head"><div><div className="panel-kicker">{label}</div><h2>{result?.ExecutableName || (kind === 'baseline' ? 'Первый замер' : 'Второй замер')}</h2></div><button className={kind === 'after' ? 'action-primary' : 'action-secondary'} disabled={benchmark.isCapturing || !benchmark.selectedProcessId} onClick={() => send('benchmarkCapture', { kind, processId: Number(benchmark.selectedProcessId) })}>{kind === 'after' ? 'Замер после' : 'Замер до'}<ArrowRight size={16}/></button></div>{result ? <><div className="benchmark-meta"><span>{result.SourceFileName}</span><span>{Number(result.SampleCount).toLocaleString('ru-RU')} кадров · {Number(result.TelemetrySampleCount || 0).toLocaleString('ru-RU')} срезов</span></div>{(result.RunSummaryText || result.ConditionsSummary) && <div className="benchmark-conditions"><span>{result.RunSummaryText}</span>{result.ConditionsSummary && <span>{result.ConditionsSummary}</span>}</div>}{result.AverageHeroCpuPercent != null && <div className="benchmark-conditions"><span>HeroTweaker во время замера: ЦП ср. {format(result.AverageHeroCpuPercent, 2, '%')} / пик {format(result.PeakHeroCpuPercent, 2, '%')} · ОЗУ {format(result.AverageHeroRamMb, 0, ' МБ')} · потоков {format(result.AverageHeroThreads, 1, '')}</span></div>}{result.PrimaryDiagnosis && <div className="benchmark-diagnosis"><b>Вероятная причина</b><span>{result.PrimaryDiagnosis}</span>{result.DiagnosisConfidence && <small>Достоверность: {result.DiagnosisConfidence}</small>}{result.DiagnosisExplanation && <p>{result.DiagnosisExplanation}</p>}{Array.isArray(result.Recommendations) && result.Recommendations.length > 0 && <div className="benchmark-recommendations"><b>Как исправить или проверить</b>{result.Recommendations.map((recommendation, index) => <div key={index}><strong>{recommendation.Title}</strong><span>{recommendation.Details}</span></div>)}</div>}</div>}<div className="benchmark-stats">{metrics.slice(0,4).map(([title,key,digits,unit]) => <div key={key}><small>{title}</small><b>{format(result[key],digits,unit)}</b></div>)}</div><div className="benchmark-telemetry-grid">{metrics.slice(4).map(([title,key,digits,unit]) => <div key={key}><small>{title}</small><b>{format(result[key],digits,unit)}</b></div>)}</div>{result.DiagnosticFindings?.length>0&&<div className="benchmark-findings"><b>Сигналы для проверки · эвристическая оценка</b>{result.DiagnosticFindings.map((finding,index)=><p key={index}><span>•</span>{finding}</p>)}</div>}<button className="text-action import-action" onClick={() => send('benchmarkImport', { kind })}>Импортировать другой CSV<ArrowRight size={14}/></button></> : <div className="empty-inline"><AudioWaveform size={16}/>{kind === 'baseline' ? 'Выберите приложение выше и запишите исходный замер до изменений. Одинаковая сцена делает сравнение полезнее.' : 'После изменений повторите ту же сцену и запишите второй замер.'}</div>}</section>)}</div>
     {baseline && after && <section className="panel benchmark-compare"><div className="section-head"><div><div className="panel-kicker">Измеренные данные</div><h2>До / после</h2></div><div className="fps-delta">{benchmark.averageDelta}</div></div>{benchmark.comparisonWarnings && <div className="benchmark-warning">{benchmark.comparisonWarnings}</div>}{optimization && <div className="benchmark-optimization"><div className="benchmark-optimization-head"><b>Разница до → после</b><span>{optimization.verdict}</span></div><div className="benchmark-optimization-grid"><div><small>Средний FPS</small><b>{optimization.fps}</b></div><div><small>1% low</small><b>{optimization.low}</b></div><div><small>0.1% low</small><b>{optimization.ultraLow}</b></div><div><small>Статтеры</small><b>{optimization.stutter}</b></div></div></div>}{(baseline.PrimaryDiagnosis || after.PrimaryDiagnosis) && <div className="benchmark-diagnosis-compare"><div><small>Причина до</small><span>{baseline.PrimaryDiagnosis || '—'}</span></div><div><small>Причина после</small><span>{after.PrimaryDiagnosis || '—'}</span></div></div>}<div className="compare-table"><div className="compare-head"><span>Метрика</span><span>До</span><span>После</span><span>Изменение</span></div>{metrics.map(([title,key,digits,unit]) => { const before = baseline[key], current = after[key]; const delta = before == null || current == null ? null : current - before; return <div className="compare-row" key={key}><span>{title}</span><b>{format(before,digits,unit)}</b><b>{format(current,digits,unit)}</b><small>{delta == null ? 'Недоступно' : `${delta > 0 ? '+' : ''}${format(delta,digits,unit)}`}</small></div> })}</div><p className="sensor-note">Счётчики, недоступные драйверу или Windows, остаются прочерками. В сравнении используются только значения из CSV/телеметрии.</p></section>}
+    {benchmark.isSpikeDiagnosing && <div className="capture-state"><span className="loader-ring"/>{benchmark.spikeStatus || 'Анализирую скачки времени кадра…'}</div>}
+    {benchmark.spikeDiagnosis && <SpikeDiagnosisPanel diagnosis={benchmark.spikeDiagnosis}/>}
     <div className="benchmark-status"><span className="status-dot"/>{benchmark.status || 'Ожидание первого замера'}</div>
   </div>
 }
@@ -757,7 +830,9 @@ function ApplicationsModule({ data }) {
   const [selectedUwpResidues, setSelectedUwpResidues] = useState(new Set())
   const catalog = (apps.catalog || []).filter(item => `${item.name} ${item.category} ${item.description}`.toLowerCase().includes(catalogQuery.toLowerCase()))
   const uwp = (apps.uwp || []).filter(item => `${item.name} ${item.publisher} ${item.status}`.toLowerCase().includes(uwpQuery.toLowerCase()))
-  useEffect(() => setSelectedUwpResidues(new Set((apps.uwpResidues || []).map(item => item.id))), [apps.uwpResidues])
+  const uwpResidueIds = (apps.uwpResidues || []).map(item => item.id)
+  const uwpResidueSignature = `${apps.uwpResiduePackageName || ''}|${uwpResidueIds.join('|')}`
+  useEffect(() => { setSelectedUwpResidues(new Set(uwpResidueIds)) }, [uwpResidueSignature])
   const tabs = [['Каталог', 0], ['Установленные', 1], ['Остатки', 2], ['Системные приложения', 3]]
   return <div className="module-workspace service-workspace">
     <section className="panel module-toolbar"><div><div className="panel-kicker">WinGet и удаление программ</div><h2>Программы и пакеты</h2></div><div className="segmented-tabs">{tabs.map(([label, index]) => <button key={index} className={apps.tab === index ? 'segment-active' : ''} onClick={() => send('appsTab', { index })}>{label}{index === 1 && apps.selectedUninstallCount > 0 ? ` · ${apps.selectedUninstallCount}` : ''}</button>)}</div></section>
@@ -918,17 +993,66 @@ function SettingsModule({ data }) {
   const settings = data.settings || { themes: [], history: [] }
   return <div className="module-workspace service-workspace settings-workspace">
     <section className="panel themes-panel"><div className="section-head"><div><div className="panel-kicker">Внешний вид</div><h2>Цветовой профиль</h2></div><span className="quiet-count">Сохраняется в текущем сеансе</span></div><div className="theme-options">{settings.themes?.map(theme => <button key={theme.id} className={`theme-option ${settings.selectedThemeId === theme.id ? 'theme-selected' : ''}`} onClick={() => send('themeSelect', { id: theme.id })}><i style={{ background: theme.color }}/><span><b>{theme.name}</b><small>{theme.description}</small></span>{settings.selectedThemeId === theme.id && <span className="theme-check">Активен</span>}</button>)}</div></section>
-    <section className="panel updates-panel"><div className="section-head"><div><div className="panel-kicker">Обновление программы</div><h2>Обновление HeroTweaker</h2></div><span className="version-chip">v{data.version}</span></div><div className="update-status">{settings.updateStatus || 'Состояние обновлений пока не проверено.'}</div>{settings.isUpdateInstalling && <div className="progress-track"><i style={{ width: `${settings.updateProgress || 0}%` }}/></div>}<div className="module-actions"><button className="action-secondary" disabled={settings.isUpdateChecking || settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'checkUpdates' })}><RefreshCw size={16}/>{settings.updateActionText || 'Проверить обновления'}</button>{settings.hasUpdateAvailable && <><button className="action-primary" disabled={!settings.canInstallUpdate} onClick={() => send('moduleAction', { command: 'installUpdate' })}><Download size={16}/>Скачать и установить</button><button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'skipUpdateVersion' })}>Пропустить версию</button><button className="action-secondary" onClick={() => send('moduleAction', { command: 'openRelease' })}>Открыть релиз</button></>}{settings.hasSkippedVersion && <button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'clearSkippedVersion' })}><RotateCcw size={16}/>Снять пропуск {settings.skippedVersion}</button>}</div>{settings.releaseNotes && <div className="update-changelog"><div className="panel-kicker">Changelog релиза</div><div className="update-changelog-body"><ChangelogDocument text={settings.releaseNotes}/></div></div>}</section>
+    <section className="panel updates-panel"><div className="section-head"><div><div className="panel-kicker">Обновление программы</div><h2>Обновление HeroTweaker</h2></div><span className="version-chip">{data.version ? `v${data.version}` : '—'}</span></div><div className="update-status">{settings.updateStatus || 'Состояние обновлений пока не проверено.'}</div>{settings.isUpdateInstalling && <div className="progress-track"><i style={{ width: `${settings.updateProgress || 0}%` }}/></div>}<div className="module-actions"><button className="action-secondary" disabled={settings.isUpdateChecking || settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'checkUpdates' })}><RefreshCw size={16}/>{settings.updateActionText || 'Проверить обновления'}</button>{settings.hasUpdateAvailable && <><button className="action-primary" disabled={!settings.canInstallUpdate} onClick={() => send('moduleAction', { command: 'installUpdate' })}><Download size={16}/>Скачать и установить</button><button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'skipUpdateVersion' })}>Пропустить версию</button><button className="action-secondary" onClick={() => send('moduleAction', { command: 'openRelease' })}>Открыть релиз</button></>}{settings.hasSkippedVersion && <button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'clearSkippedVersion' })}><RotateCcw size={16}/>Снять пропуск {settings.skippedVersion}</button>}</div>{settings.releaseNotes && <div className="update-changelog"><div className="panel-kicker">Changelog релиза</div><div className="update-changelog-body"><ChangelogDocument text={settings.releaseNotes}/></div></div>}
+    <div className="release-history">
+      <div className="release-history-head"><div><div className="panel-kicker">История релизов · последние 10 версий</div><p className="soft-note">{settings.releaseHistoryStatus || 'История релизов загрузится автоматически.'}</p></div><button className="action-secondary" disabled={settings.isReleaseHistoryLoading} onClick={() => send('moduleAction', { command: 'refreshReleaseHistory' })}><RefreshCw size={16}/>{settings.isReleaseHistoryLoading ? 'Загружаю…' : 'Обновить историю'}</button></div>
+      {settings.releaseHistory?.length ? <div className="release-history-list">{settings.releaseHistory.map(item => <details className="release-history-item" key={item.tag}><summary><span className="release-history-tag">{item.tag}</span><span className="release-history-name">{item.name || item.tag}</span>{item.publishedAt && <time>{String(item.publishedAt).slice(0, 10)}</time>}</summary><div className="release-history-body"><ChangelogDocument text={item.notes || 'Описание релиза не заполнено.'}/></div></details>)}</div> : !settings.isReleaseHistoryLoading && <div className="empty-inline">История релизов пока недоступна.</div>}
+    </div>
+  </section>
     <section className="panel updates-panel previous-release-panel"><div className="section-head"><div><div className="panel-kicker">Канал «Предыдущая версия»</div><h2>Установка предыдущего релиза</h2></div></div><div className="update-status">{settings.previousVersionStatus || 'Предыдущая версия ещё не проверялась.'}</div><div className="module-actions"><button className="action-secondary" disabled={settings.isPreviousChecking || settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'checkPreviousRelease' })}><RefreshCw size={16}/>{settings.isPreviousChecking ? 'Проверяю…' : 'Проверить предыдущую версию'}</button>{settings.canInstallPrevious && <button className="action-primary" disabled={!settings.canInstallPrevious} onClick={() => send('moduleAction', { command: 'installPreviousVersion' })}><Download size={16}/>Установить {settings.previousVersionTag}</button>}</div>{settings.previousVersionNotes && <div className="update-changelog"><div className="panel-kicker">Changelog {settings.previousVersionTag}</div><div className="update-changelog-body"><ChangelogDocument text={settings.previousVersionNotes}/></div></div>}</section>
     <section className="panel maintenance-panel">
       <div className="section-head"><div><div className="panel-kicker">Состояние и восстановление</div><h2>Обслуживание</h2></div><span className="quiet-count">DiskTree кэш · {settings.diskCacheEnabled ? 'включён' : 'отключён'} · {settings.diskCache || '—'}</span></div>
       <div className="cache-setting-row">
         <div><b>Кэширование DiskTree</b><small>Снимки структуры папок хранятся в AppData до 15 минут, чтобы повторно открывать их быстрее. Отключение прекращает чтение и запись кэша; сохранённые файлы можно удалить отдельно.</small></div>
-        <label className="toggle-control" title="Кэш DiskTree"><input type="checkbox" checked={!!settings.diskCacheEnabled} onChange={event => send('diskCacheToggle', { enabled: event.target.checked })}/><i/></label>
+        <label className="toggle-control" title="Кэш DiskTree"><input type="checkbox" aria-label="Кэширование DiskTree" checked={!!settings.diskCacheEnabled} onChange={event => send('diskCacheToggle', { enabled: event.target.checked })}/><i/></label>
       </div>
       <div className="maintenance-actions"><button className="action-secondary" onClick={() => send('moduleAction', { command: 'restorePoint' })}><ShieldCheck size={16}/>Создать точку восстановления</button><button className="action-secondary" onClick={() => send('moduleAction', { command: 'cleanDiskCache' })}><Trash2 size={16}/>Очистить кэш DiskTree</button></div>
     </section>
     <section className="panel audit-panel"><div className="section-head"><div><div className="panel-kicker">Журнал изменений</div><h2>Транзакции конфигурации</h2></div><span className="quiet-count">{settings.history?.length || 0} записей</span></div><div className="audit-history">{settings.history?.map(item => <article className="history-row" key={item.id}><div className={`history-state ${item.isRolledBack ? '' : item.isApplied ? 'history-applied' : ''}`}/><div><b>{item.name}</b><small>{item.time} · {item.category} · {item.details}</small></div>{item.isApplied && !item.isRolledBack && <button className="text-action" disabled={data.isGlobalBusy} onClick={() => send('moduleAction', { command: 'rollback', id: item.id })}>Откатить<ArrowRight size={16}/></button>}</article>)}{!settings.history?.length && <div className="empty-workspace">Здесь появятся применённые изменения и доступные операции отката.</div>}</div></section>
+  </div>
+}
+
+function RegistryModule({ data }) {
+  const registry = data.registry || { findings: [], notes: [] }
+  const findings = registry.findings || []
+  const activeFindings = findings.filter(item => !item.isResolved && !item.isDeleted)
+  const groups = {}
+  activeFindings.forEach(item => { const key = item.group || 'Прочие находки'; (groups[key] ||= []).push(item) })
+  const riskClass = value => { const normalized = String(value || '').toLowerCase(); return normalized === 'safe' ? 'safe' : normalized === 'experimental' ? 'experimental' : 'advanced' }
+  return <div className="module-workspace registry-workspace">
+    <section className="panel module-toolbar registry-toolbar">
+      <div><div className="panel-kicker">Диагностика реестра и журналов системы</div><h2>Реестр</h2><p className="soft-note">{registry.summary || 'Нажмите «Сканировать», чтобы проверить журналы Windows, отчёты WER и реестр.'}</p></div>
+      <div className="module-actions">
+        <button className="action-secondary" disabled={registry.isScanning || registry.isCleaning} onClick={() => send('registryScan')}><RefreshCw size={16}/>{registry.isScanning ? 'Сканирую…' : 'Сканировать'}</button>
+        <button className="action-secondary" disabled={registry.isScanning || registry.isCleaning || !activeFindings.length} onClick={() => send('registrySelectSafe')}><ShieldCheck size={16}/>Выбрать безопасные</button>
+        <button className="action-primary" disabled={registry.isScanning || registry.isCleaning || !registry.selectedCount} onClick={() => send('registryClean')}><Trash2 size={16}/>Очистить выбранное · {registry.selectedCount || 0}</button>
+        {registry.lastBackupDirectory && <button className="action-secondary" disabled={registry.isScanning || registry.isCleaning} onClick={() => send('registryRestoreBackup')}><RotateCcw size={16}/>Восстановить копию</button>}
+      </div>
+    </section>
+    {(registry.isScanning || registry.isCleaning) && <section className="panel cleanup-progress" role="status" aria-live="polite"><div className="cleanup-progress-head"><span className="loader-ring"/><b>{registry.operationText || 'Выполняется проверка…'}</b><span>{registry.isCleaning ? 'Не закрывайте окно' : 'Читаю журналы и реестр'}</span></div><div className="cleanup-progress-track" aria-hidden="true"><i/></div></section>}
+    <section className="registry-summary-grid">
+      <div className="panel registry-summary-card"><small>Активных находок</small><b>{activeFindings.length}</b><span>из {findings.length} записей</span></div>
+      <div className="panel registry-summary-card"><small>Событий журнала System</small><b>{registry.eventsAnalyzed || 0}</b><span>за период {registry.days || 90} дней</span></div>
+      <div className="panel registry-summary-card"><small>Отчётов WER о сбоях</small><b>{registry.werReportsAnalyzed || 0}</b><span>BSOD и критические ошибки</span></div>
+      <div className="panel registry-summary-card"><small>Последняя проверка</small><b>{registry.scannedAt || '—'}</b><span>{registry.isScanning ? 'идёт сканирование' : 'готово'}</span></div>
+    </section>
+    {registry.notes?.length ? <section className="panel registry-notes">{registry.notes.map((note, index) => <p className="soft-note" key={index}>{note}</p>)}</section> : null}
+    {activeFindings.length === 0 ? <section className="panel empty-workspace"><ShieldCheck size={18}/><div><b>Проблем реестра и связанных ошибок не найдено</b><p className="soft-note">Запустите сканирование ещё раз после перезагрузки или появления новых ошибок. Реестр не требует регулярной «чистки».</p></div></section> :
+      Object.entries(groups).map(([group, items]) => <section className="panel registry-group" key={group}>
+        <div className="section-head"><div><div className="panel-kicker">{group}</div><h2>{items.length} {items.length === 1 ? 'находка' : 'находок'}</h2></div></div>
+        <div className="registry-findings">{items.map(item => <article className={`registry-finding ${item.isSelected ? 'registry-finding-selected' : ''}`} key={item.id}>
+          <div className="registry-finding-head">
+            <label className="registry-check" title={item.autoFixAllowed ? 'Выбрать для очистки с резервной копией' : 'Только диагностика'}>{item.autoFixAllowed && !item.isResolved ? <input type="checkbox" checked={!!item.isSelected} onChange={event => send('registryTarget', { id: item.id, selected: event.target.checked })}/> : <span className="registry-info-dot"/>}</label>
+            <div className="registry-finding-copy">
+              <div className="tweak-title"><h3>{item.title}</h3><span className={`risk-tag risk-${riskClass(item.risk)}`}>{item.risk === 'Safe' ? 'Безопасно' : item.risk === 'Advanced' ? 'Требует внимания' : item.risk}</span><span className="quiet-count">{item.confidence}</span></div>
+              <p>{item.description}</p>
+              <small className="registry-path">{item.hive}{item.keyPath ? `\\${item.keyPath}` : ''}{item.valueName ? ` → ${item.valueName}` : ''}</small>
+              {item.suggestedAction && <p className="soft-note">{item.suggestedAction}</p>}
+            </div>
+          </div>
+          {item.evidence?.length ? <details className="registry-evidence"><summary>Доказательства ({item.evidence.length})</summary><ul>{item.evidence.map((evidence, index) => <li key={index}><b>{evidence.source}{evidence.eventId ? ` · ${evidence.eventId}` : ''}</b>{evidence.timestamp ? ` · ${evidence.timestamp}` : ''}<span>{evidence.summary}</span>{evidence.details && <small>{evidence.details}</small>}</li>)}</ul></details> : null}
+        </article>)}</div>
+      </section>)}
   </div>
 }
 

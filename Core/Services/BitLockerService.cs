@@ -8,6 +8,22 @@ namespace HeroTweaker.Core.Services;
 
 public static class BitLockerService
 {
+    private static string RemovalCompletionFile => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "HeroTweaker", "bitlocker-removal.completed");
+
+    public static bool IsRemovalCompleted()
+    {
+        try { return File.Exists(RemovalCompletionFile); }
+        catch { return false; }
+    }
+
+    public static void ClearRemovalCompletion()
+    {
+        try { if (File.Exists(RemovalCompletionFile)) File.Delete(RemovalCompletionFile); }
+        catch { }
+    }
+
     public static Task<BitLockerStatusModel> GetOsVolumeStatusAsync() => Task.Run(() =>
     {
         const string script = """
@@ -139,8 +155,10 @@ if ($os) {
                 ". Расшифруйте их вручную и отключите съёмные диски. Удаление BitLocker остановлено, чтобы не потерять доступ к данным.");
         }
 
-        const string script = """
+        ClearRemovalCompletion();
+        const string scriptTemplate = """
 $ErrorActionPreference = 'Stop'
+$completionFile = '__COMPLETION_FILE__'
 $Host.UI.RawUI.WindowTitle = 'HeroTweaker | Полное удаление BitLocker'
 Write-Host 'HeroTweaker — полное удаление BitLocker из Windows' -ForegroundColor Cyan
 Write-Host 'Сначала будут расшифрованы все фиксированные тома, затем удалён компонент Windows.'
@@ -252,10 +270,19 @@ try {
 } catch {
   Write-Host ('ОШИБКА: ' + $_.Exception.Message) -ForegroundColor Red
   Write-Host 'Компонент BitLocker не был удалён; уже расшифрованные тома остаются расшифрованными, система продолжит работать как прежде.' -ForegroundColor Yellow
+} finally {
+  try {
+    $completionDir = Split-Path -Parent $completionFile
+    if ($completionDir -and -not (Test-Path -LiteralPath $completionDir)) {
+      New-Item -ItemType Directory -Force -Path $completionDir | Out-Null
+    }
+    Set-Content -LiteralPath $completionFile -Value 'completed' -Encoding UTF8
+  } catch {}
 }
 Write-Host ''
 Read-Host 'Нажмите Enter, чтобы закрыть окно'
 """;
+        var script = scriptTemplate.Replace("__COMPLETION_FILE__", RemovalCompletionFile.Replace("'", "''"));
         var executable = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
         using var process = new Process
         {

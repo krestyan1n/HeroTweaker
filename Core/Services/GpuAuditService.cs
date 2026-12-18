@@ -68,6 +68,7 @@ public static class GpuAuditService
             ? NvidiaManagementService.ReadAdapters()
             : new NvidiaManagementService.NvidiaManagementSnapshot("NVIDIA не обнаружена", Array.Empty<NvidiaManagementService.NvidiaAdapterReading>());
         adapters = EnrichNvidiaAdapters(adapters, nvidiaSnapshot.Adapters);
+        adapters = EnrichAmdTelemetry(adapters);
         var checks = new List<GpuAuditCheck>();
         var windowsChecks = new List<GpuAuditCheck>();
 
@@ -145,6 +146,48 @@ public static class GpuAuditService
             NvidiaApiStatus = nvidiaSnapshot.Status
         };
     }
+
+    private static List<GpuAdapterInfo> EnrichAmdTelemetry(IReadOnlyList<GpuAdapterInfo> adapters)
+    {
+        if (!adapters.Any(adapter => adapter.Vendor == GpuVendor.Amd)) return adapters.ToList();
+        return adapters.Select(adapter =>
+        {
+            if (adapter.Vendor != GpuVendor.Amd || adapter.RuntimeTelemetry != null) return adapter;
+            try
+            {
+                using var reader = new BenchmarkGpuSensorReader(adapter.Name);
+                var reading = reader.Read();
+                var telemetry = new NvidiaGpuTelemetry
+                {
+                    ApiStatus = string.IsNullOrWhiteSpace(reading.Status) ? "Датчики AMD (LibreHardwareMonitor)" : reading.Status,
+                    TotalMemoryBytes = adapter.DedicatedMemoryBytes > 0 ? adapter.DedicatedMemoryBytes : null,
+                    GpuUtilizationPercent = ToNullableUInt(reading.LoadPercent, 0, 100),
+                    TemperatureC = ToNullableUInt(reading.TemperatureC, 0, 200),
+                    PowerWatts = reading.PowerWatts,
+                    GraphicsClockMhz = ToNullableUInt(reading.ClockMhz, 0, 100000),
+                    FanPercent = ToNullableUInt(reading.FanPercent, 0, 100)
+                };
+                return new GpuAdapterInfo
+                {
+                    Name = adapter.Name,
+                    Vendor = adapter.Vendor,
+                    VendorName = adapter.VendorName,
+                    DriverVersion = adapter.DriverVersion,
+                    DriverDate = adapter.DriverDate,
+                    PnpDeviceId = adapter.PnpDeviceId,
+                    DedicatedMemoryBytes = adapter.DedicatedMemoryBytes,
+                    IsDiscrete = adapter.IsDiscrete,
+                    RuntimeTelemetry = telemetry
+                };
+            }
+            catch { return adapter; }
+        }).ToList();
+    }
+
+    private static uint? ToNullableUInt(double? value, double min, double max)
+        => value.HasValue && double.IsFinite(value.Value)
+            ? (uint)Math.Clamp(Math.Round(value.Value), min, max)
+            : null;
 
     private static List<GpuAdapterInfo> EnrichNvidiaAdapters(
         IReadOnlyList<GpuAdapterInfo> adapters,

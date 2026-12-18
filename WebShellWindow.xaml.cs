@@ -59,6 +59,7 @@ public partial class WebShellWindow : Window
     private CoreWebView2Environment? _webViewEnvironment;
     private ulong _mainNavigationId;
     private System.Windows.Threading.DispatcherTimer? _bootstrapFallbackTimer;
+    private bool _updatePatchQueued;
 
     public WebShellWindow()
     {
@@ -87,9 +88,43 @@ public partial class WebShellWindow : Window
             }
             if (args.PropertyName is nameof(MainViewModel.IsDiskScanning)
                 or nameof(MainViewModel.DiskCacheFormatted)
-                or nameof(MainViewModel.IsDiskCacheEnabled))
+                or nameof(MainViewModel.IsDiskCacheEnabled)
+                or nameof(MainViewModel.IsScanningCleanable)
+                or nameof(MainViewModel.CleanupOperationText)
+                or nameof(MainViewModel.RegistryReport)
+                or nameof(MainViewModel.IsRegistryScanning)
+                or nameof(MainViewModel.IsRegistryCleaning)
+                or nameof(MainViewModel.RegistryOperationText)
+                or nameof(MainViewModel.RegistryStatus)
+                or nameof(MainViewModel.RegistrySelectedCount))
             {
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(SendSnapshot));
+            }
+            if (args.PropertyName is nameof(MainViewModel.BenchmarkSpikeDiagnosis)
+                or nameof(MainViewModel.IsSpikeDiagnosisRunning)
+                or nameof(MainViewModel.SpikeDiagnosisStatus))
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(SendSnapshot));
+            }
+            if (args.PropertyName is nameof(MainViewModel.UpdateStatus)
+                or nameof(MainViewModel.UpdateProgress)
+                or nameof(MainViewModel.UpdateActionText)
+                or nameof(MainViewModel.IsUpdateChecking)
+                or nameof(MainViewModel.IsUpdateInstalling)
+                or nameof(MainViewModel.HasUpdateAvailable)
+                or nameof(MainViewModel.CanInstallUpdate)
+                or nameof(MainViewModel.ReleaseNotes)
+                or nameof(MainViewModel.SkippedVersionTag)
+                or nameof(MainViewModel.IsPreviousReleaseChecking)
+                or nameof(MainViewModel.PreviousVersionStatus)
+                or nameof(MainViewModel.PreviousVersionTag)
+                or nameof(MainViewModel.PreviousVersionNotes)
+                or nameof(MainViewModel.CanInstallPreviousUpdate)
+                or nameof(MainViewModel.ReleaseHistoryStatus)
+                or nameof(MainViewModel.IsReleaseHistoryLoading)
+                or nameof(MainViewModel.ReleaseHistory))
+            {
+                QueueUpdateStatePatch();
             }
         };
         Title = $"HeroTweaker v{_viewModel.AppVersionDisplay}";
@@ -556,6 +591,9 @@ public partial class WebShellWindow : Window
                 case "gpuProfileRemove":
                     RemoveGpuProfile(ReadString(root, "path"));
                     break;
+                case "gpuToggle":
+                    await RunGpuToggleAsync(ReadString(root, "id"), ReadBool(root, "disabled"));
+                    break;
                 case "gpuSystemSetting":
                     var setting = ReadString(root, "target");
                     if (_viewModel.OpenGpuSystemSettingsCommand.CanExecute(setting))
@@ -740,17 +778,93 @@ public partial class WebShellWindow : Window
                     await _viewModel.RestoreDriftedTweaksAsync();
                     SendSnapshot();
                     break;
-                case "inspectInput":
-                    _viewModel.InspectCommandInput = ReadString(root, "value");
-                    SendSnapshot();
-                    break;
-                case "moduleAction":
+            case "inspectInput":
+                _viewModel.InspectCommandInput = ReadString(root, "value");
+                SendSnapshot();
+                break;
+            case "registryScan":
+                await _viewModel.ScanRegistryAsync();
+                SendSnapshot();
+                break;
+            case "registryTarget":
+                _viewModel.SetRegistryFindingSelected(ReadString(root, "id"), ReadBool(root, "selected"));
+                SendSnapshot();
+                break;
+            case "registrySelectSafe":
+                _viewModel.SelectSafeRegistryFindings();
+                SendSnapshot();
+                break;
+            case "registryClean":
+                await _viewModel.CleanRegistrySelectedAsync();
+                SendSnapshot();
+                break;
+            case "registryRestoreBackup":
+                await _viewModel.RestoreRegistryBackupAsync();
+                SendSnapshot();
+                break;
+            case "moduleAction":
                     RunModuleAction(ReadString(root, "command"), ReadString(root, "id"));
+                    break;
+                default:
+                    Debug.WriteLine($"[HeroTweaker] Unknown WebView message type: {type}");
                     break;
             }
         }
-        catch (JsonException) { }
+        catch (JsonException ex)
+        {
+            Debug.WriteLine($"[HeroTweaker] Invalid WebView message JSON: {ex.Message}");
+        }
         catch (Exception ex) { SendToast($"Действие не выполнено: {ex.Message}"); }
+    }
+
+    private void QueueUpdateStatePatch()
+    {
+        if (!_webViewInitialized || _updatePatchQueued) return;
+        _updatePatchQueued = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+        {
+            _updatePatchQueued = false;
+            SendUpdateStatePatch();
+        }));
+    }
+
+    private void SendUpdateStatePatch()
+    {
+        if (!_webViewInitialized || AppWebView.CoreWebView2 == null) return;
+        var patch = new
+        {
+            type = "settingsPatch",
+            payload = new
+            {
+                updateStatus = _viewModel.UpdateStatus,
+                updateActionText = _viewModel.UpdateActionText,
+                updateProgress = _viewModel.UpdateProgress,
+                isUpdateChecking = _viewModel.IsUpdateChecking,
+                isUpdateInstalling = _viewModel.IsUpdateInstalling,
+                hasUpdateAvailable = _viewModel.HasUpdateAvailable,
+                canInstallUpdate = _viewModel.CanInstallUpdate,
+                releaseNotes = _viewModel.ReleaseNotes,
+                skippedVersion = _viewModel.SkippedVersionTag,
+                hasSkippedVersion = !string.IsNullOrEmpty(_viewModel.SkippedVersionTag),
+                sameAsSkipped = !string.IsNullOrEmpty(_viewModel.LatestVersionTag) && string.Equals(_viewModel.LatestVersionTag, _viewModel.SkippedVersionTag, StringComparison.OrdinalIgnoreCase),
+                isPreviousChecking = _viewModel.IsPreviousReleaseChecking,
+                previousVersionStatus = _viewModel.PreviousVersionStatus,
+                previousVersionTag = _viewModel.PreviousVersionTag,
+                previousVersionNotes = _viewModel.PreviousVersionNotes,
+                canInstallPrevious = _viewModel.CanInstallPreviousUpdate,
+                isReleaseHistoryLoading = _viewModel.IsReleaseHistoryLoading,
+                releaseHistoryStatus = _viewModel.ReleaseHistoryStatus,
+                releaseHistory = _viewModel.ReleaseHistory.Select(item => new
+                {
+                    tag = item.Tag,
+                    name = item.Name,
+                    url = item.ReleaseUrl,
+                    notes = item.Notes,
+                    publishedAt = item.PublishedAt,
+                }).ToArray(),
+            },
+        };
+        AppWebView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(patch));
     }
 
     private void SendSnapshot()
@@ -799,6 +913,14 @@ public partial class WebShellWindow : Window
             },
             activeTweaks = _viewModel.ActiveTweaksCount,
             disabledServices = _viewModel.DisabledServicesCount,
+            healthRecommendations = _viewModel.SystemRecommendations.Select(r => new
+            {
+                id = r.Id,
+                title = r.Title,
+                description = r.Description,
+                why = r.Why,
+                category = r.Category,
+            }).ToArray(),
             drives = _viewModel.AvailableDrives.Select(d => new
             {
                 rootPath = d.RootPath,
@@ -807,6 +929,7 @@ public partial class WebShellWindow : Window
                 availableFreeSpace = d.AvailableFreeSpace,
                 usedPercentage = d.UsedPercentage,
             }).ToArray(),
+            registry = _viewModel.SelectedCategory == "Реестр" ? BuildRegistryState() : null,
             disk = _viewModel.SelectedCategory == "Диск" ? new
             {
                 path = _viewModel.CurrentDiskPath,
@@ -842,6 +965,7 @@ public partial class WebShellWindow : Window
                 cleanup = new
                 {
                     isScanning = _viewModel.IsScanningCleanable,
+                    operationText = _viewModel.CleanupOperationText,
                     total = _viewModel.TotalCleanableFormatted,
                     categories = _viewModel.CleanupCategories.Select(item => new
                     {
@@ -908,6 +1032,33 @@ public partial class WebShellWindow : Window
                 vramFrequencyMax = _viewModel.AmdVramFrequencyMax,
                 vramStatus = _viewModel.AmdVramStatus,
                 profiles = _viewModel.GpuGameProfiles.Select(item => new { path = item.ExecutablePath, name = item.ExecutableName, preference = item.PreferenceText }).ToArray(),
+                tweaks = new
+                {
+                    busy = _viewModel.IsGpuTweaksBusy,
+                    mpoDisabled = _viewModel.GpuTweaksState.MpoDisabled,
+                    pcieAspmDisabled = _viewModel.GpuTweaksState.PcieAspmDisabled,
+                    pcieAspmSummary = _viewModel.GpuTweaksState.PcieAspmSummary,
+                    hasNvidiaTelemetry = _viewModel.GpuTweaksState.HasNvidiaTelemetry,
+                    nvidiaTelemetryDisabled = _viewModel.GpuTweaksState.NvidiaTelemetryDisabled,
+                    nvidiaTelemetryItems = _viewModel.GpuTweaksState.NvidiaTelemetryItems.Select(item => new
+                    {
+                        kind = item.Kind,
+                        path = item.Path,
+                        name = item.Name,
+                        active = item.Active,
+                        stateText = item.StateText,
+                    }).ToArray(),
+                    hasAmdTelemetry = _viewModel.GpuTweaksState.HasAmdTelemetry,
+                    amdTelemetryDisabled = _viewModel.GpuTweaksState.AmdTelemetryDisabled,
+                    amdTelemetryItems = _viewModel.GpuTweaksState.AmdTelemetryItems.Select(item => new
+                    {
+                        kind = item.Kind,
+                        path = item.Path,
+                        name = item.Name,
+                        active = item.Active,
+                        stateText = item.StateText,
+                    }).ToArray(),
+                },
             } : null,
             tweaks = (_viewModel.IsTweaksVisible || _viewModel.IsExperimentalVisible) ? _viewModel.FilteredTweaks.Cast<TweakViewModel>().Select(item => (object)new
             {
@@ -923,6 +1074,7 @@ public partial class WebShellWindow : Window
                 isAvailable = item.IsAvailable,
                 userWhy = item.UserWhy,
                 technicalDetails = item.TechDetails,
+                whenNotToUse = item.WhenNotToUse,
                 reboot = item.RebootText,
                 expanded = item.IsExpanded,
             }).ToArray() : Array.Empty<object>(),
@@ -1106,6 +1258,7 @@ public partial class WebShellWindow : Window
                     matches = _viewModel.InspectResult.AllMatchingPaths,
                 },
             } : null,
+            theme = BuildThemeState(),
             settings = _viewModel.SelectedCategory == "Настройки" ? new
             {
                 selectedThemeId = _viewModel.SelectedThemeId,
@@ -1138,6 +1291,16 @@ public partial class WebShellWindow : Window
                 previousVersionTag = _viewModel.PreviousVersionTag,
                 previousVersionNotes = _viewModel.PreviousVersionNotes,
                 canInstallPrevious = _viewModel.CanInstallPreviousUpdate,
+                isReleaseHistoryLoading = _viewModel.IsReleaseHistoryLoading,
+                releaseHistoryStatus = _viewModel.ReleaseHistoryStatus,
+                releaseHistory = _viewModel.ReleaseHistory.Select(item => new
+                {
+                    tag = item.Tag,
+                    name = item.Name,
+                    url = item.ReleaseUrl,
+                    notes = item.Notes,
+                    publishedAt = item.PublishedAt,
+                }).ToArray(),
                 history = _viewModel.AuditHistory.Select(item => new
                 {
                     id = item.Id,
@@ -1204,8 +1367,11 @@ public partial class WebShellWindow : Window
                 comparisonWarnings = _viewModel.BenchmarkComparisonWarnings,
                 baseline = _viewModel.BenchmarkBaseline,
                 after = _viewModel.BenchmarkAfter,
-                overheadTest = _viewModel.BenchmarkOverheadTest,
-                processes = _benchmarkProcesses.Select(item => new
+            overheadTest = _viewModel.BenchmarkOverheadTest,
+            spikeDiagnosis = _viewModel.BenchmarkSpikeDiagnosis,
+            isSpikeDiagnosing = _viewModel.IsSpikeDiagnosisRunning,
+            spikeStatus = _viewModel.SpikeDiagnosisStatus,
+            processes = _benchmarkProcesses.Select(item => new
                 {
                     processId = item.ProcessId,
                     name = item.Name,
@@ -1334,6 +1500,70 @@ public partial class WebShellWindow : Window
         progress = _viewModel.ProgressValue,
         indeterminate = _viewModel.IsProgressIndeterminate || !_viewModel.IsTweakApplying,
     };
+
+    private object BuildThemeState() => new
+    {
+        selectedThemeId = _viewModel.SelectedThemeId,
+        themes = _viewModel.AvailableThemes.Select(item => new
+        {
+            id = item.Id,
+            name = item.Name,
+            description = item.Description,
+            color = $"#{item.AccentColor.R:X2}{item.AccentColor.G:X2}{item.AccentColor.B:X2}",
+            glowColor = $"#{item.GlowColor.R:X2}{item.GlowColor.G:X2}{item.GlowColor.B:X2}",
+            windowBgColor = $"#{item.WindowBgColor.R:X2}{item.WindowBgColor.G:X2}{item.WindowBgColor.B:X2}",
+            sidebarBgColor = $"#{item.SidebarBgColor.R:X2}{item.SidebarBgColor.G:X2}{item.SidebarBgColor.B:X2}",
+            cardBgColor = $"#{item.CardBgColor.R:X2}{item.CardBgColor.G:X2}{item.CardBgColor.B:X2}",
+            cardHoverColor = $"#{item.CardHoverColor.R:X2}{item.CardHoverColor.G:X2}{item.CardHoverColor.B:X2}",
+            borderColor = $"#{item.BorderColor.R:X2}{item.BorderColor.G:X2}{item.BorderColor.B:X2}",
+        }).ToArray(),
+    };
+
+    private object BuildRegistryState()
+    {
+        var report = _viewModel.RegistryReport;
+        return new
+        {
+            isScanning = _viewModel.IsRegistryScanning,
+            isCleaning = _viewModel.IsRegistryCleaning,
+            operationText = _viewModel.RegistryOperationText,
+            status = _viewModel.RegistryStatus,
+            selectedCount = _viewModel.RegistrySelectedCount,
+            lastBackupDirectory = report?.LastBackupDirectory ?? string.Empty,
+            scannedAt = report == null ? string.Empty : report.ScannedAtLocal.ToString("dd.MM.yyyy HH:mm"),
+            summary = report?.Summary ?? "Нажмите «Сканировать», чтобы проверить журналы Windows, отчёты WER и реестр.",
+            days = report?.Days ?? 90,
+            eventsAnalyzed = report?.EventsAnalyzed ?? 0,
+            werReportsAnalyzed = report?.WerReportsAnalyzed ?? 0,
+            notes = report?.Notes ?? new List<string>(),
+            findings = report?.Findings.Select(finding => new
+            {
+                id = finding.Id,
+                group = finding.Group,
+                title = finding.Title,
+                description = finding.Description,
+                issueType = finding.IssueType,
+                risk = finding.Risk,
+                confidence = finding.Confidence,
+                hive = finding.Hive,
+                keyPath = finding.KeyPath,
+                valueName = finding.ValueName,
+                suggestedAction = finding.SuggestedAction,
+                actionLabel = finding.ActionLabel,
+                autoFixAllowed = finding.AutoFixAllowed,
+                isSelected = finding.IsSelected,
+                isResolved = finding.IsResolved,
+                evidence = finding.Evidence.Select(evidence => new
+                {
+                    source = evidence.Source,
+                    timestamp = evidence.Timestamp == default ? string.Empty : evidence.Timestamp.ToString("dd.MM.yyyy HH:mm"),
+                    eventId = evidence.EventId,
+                    summary = evidence.Summary,
+                    details = evidence.Details,
+                }).ToArray(),
+            }).ToArray() ?? Array.Empty<object>(),
+        };
+    }
 
     private void SendApplyProgress()
     {
@@ -1489,10 +1719,16 @@ public partial class WebShellWindow : Window
             catch (Exception ex) { _bitLockerStatus = new BitLockerStatusModel { Error = ex.Message }; }
             if (_bitLockerMonitoringStarted && _bitLockerStatus is { } status)
             {
-                if (status.IsFeatureRemoved || status.IsRemovalPending)
+                bool completed = BitLockerService.IsRemovalCompleted();
+                if (status.IsFeatureRemoved || status.IsRemovalPending || completed)
+                {
                     _bitLockerMonitoringStarted = false;
-                else if (DateTime.UtcNow - _bitLockerMonitoringStartedAt > TimeSpan.FromSeconds(30))
+                    if (completed) BitLockerService.ClearRemovalCompletion();
+                }
+                else if (DateTime.UtcNow - _bitLockerMonitoringStartedAt > TimeSpan.FromHours(2))
+                {
                     _bitLockerMonitoringStarted = false;
+                }
             }
         }
         finally
@@ -1704,6 +1940,15 @@ public partial class WebShellWindow : Window
         SendSnapshot();
     }
 
+    private async Task RunGpuToggleAsync(string id, bool disabled)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return;
+        SendSnapshot();
+        var result = await _viewModel.SetGpuToggleAsync(id, disabled);
+        SendToast(result.Message, result.Success ? "success" : "error");
+        SendSnapshot();
+    }
+
     private void RemoveGpuProfile(string path)
     {
         var profile = _viewModel.GpuGameProfiles.FirstOrDefault(item => string.Equals(item.ExecutablePath, path, StringComparison.OrdinalIgnoreCase));
@@ -1790,6 +2035,7 @@ public partial class WebShellWindow : Window
             case "openRelease": Execute(_viewModel.OpenUpdateUrlCommand); break;
             case "skipUpdateVersion": Execute(_viewModel.SkipUpdateVersionCommand); break;
             case "clearSkippedVersion": Execute(_viewModel.ClearSkippedVersionCommand); break;
+            case "refreshReleaseHistory": _ = _viewModel.RefreshReleaseHistoryAsync(force: true); break;
             case "checkPreviousRelease": Execute(_viewModel.CheckPreviousReleaseCommand); break;
             case "installPreviousVersion": Execute(_viewModel.InstallPreviousVersionCommand); break;
             case "installDriverUpdates": Execute(_viewModel.InstallDriverUpdatesCommand); break;
@@ -2439,7 +2685,7 @@ public partial class WebShellWindow : Window
     private static bool IsKnownCategory(string category) => category is
         "Информация" or "Диск" or "Драйверы" or "AMD GPU" or "NVIDIA GPU" or "Приложения" or
         "Developer" or "Автозагрузка" or "Сеть & Пинг" or "Приватность" or "Производительность" or
-        "Службы" or "Интерфейс" or "Обновления" or "Настройки" or "Профили" or "Бенчмарк" or "Починка" or "Экспериментальное";
+        "Службы" or "Интерфейс" or "Обновления" or "Реестр" or "Настройки" or "Профили" or "Бенчмарк" or "Починка" or "Экспериментальное";
 
     private static string ReadString(JsonElement element, string property) =>
         element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
