@@ -123,15 +123,28 @@ public static class UpdateCheckerService
     {
         try
         {
-            string url = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases/latest";
+            string url = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases?per_page=30";
             using var response = await HttpClient.GetAsync(url, ct);
 
             if (!response.IsSuccessStatusCode)
                 return EmptyResult($"GitHub вернул HTTP {(int)response.StatusCode}.");
 
-            var jsonStream = await response.Content.ReadAsStreamAsync(ct);
-            using var doc = await JsonDocument.ParseAsync(jsonStream, cancellationToken: ct);
-            return ParseRelease(doc.RootElement, previousChannel: false);
+            using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                return EmptyResult("GitHub Releases вернул неожиданный формат списка релизов.");
+
+            var candidates = new List<(Version Version, JsonElement Release)>();
+            foreach (var release in doc.RootElement.EnumerateArray())
+            {
+                if (!IsStableRelease(release, out var tag) || !TryParseVersion(tag, out var version)) continue;
+                candidates.Add((version, release));
+            }
+
+            var chosen = candidates.OrderByDescending(item => item.Version).Select(item => item.Release).FirstOrDefault();
+            if (chosen.ValueKind != JsonValueKind.Object)
+                return EmptyResult("Стабильных релизов GitHub не найдено. Обновления до pre-release не выполняются.");
+
+            return ParseRelease(chosen, previousChannel: false);
         }
         catch (Exception ex)
         {
@@ -158,10 +171,7 @@ public static class UpdateCheckerService
             var candidates = new List<(Version Version, JsonElement Release)>();
             foreach (var release in doc.RootElement.EnumerateArray())
             {
-                if (release.TryGetProperty("draft", out var draft) && draft.GetBoolean()) continue;
-                if (release.TryGetProperty("prerelease", out var prerelease) && prerelease.GetBoolean()) continue;
-                var tag = GetString(release, "tag_name");
-                if (!TryParseVersion(tag, out var version) || version >= current) continue;
+                if (!IsStableRelease(release, out var tag) || !TryParseVersion(tag, out var version) || version >= current) continue;
                 candidates.Add((version, release));
             }
 
@@ -194,10 +204,7 @@ public static class UpdateCheckerService
             var result = new List<ReleaseHistoryItem>();
             foreach (var release in doc.RootElement.EnumerateArray())
             {
-                if (release.TryGetProperty("draft", out var draft) && draft.GetBoolean()) continue;
-                if (release.TryGetProperty("prerelease", out var prerelease) && prerelease.GetBoolean()) continue;
-                string tag = GetString(release, "tag_name");
-                if (string.IsNullOrWhiteSpace(tag)) continue;
+                if (!IsStableRelease(release, out var tag) || !TryParseVersion(tag, out _)) continue;
                 result.Add(new ReleaseHistoryItem(
                     tag,
                     GetString(release, "name"),
@@ -219,6 +226,11 @@ public static class UpdateCheckerService
         string tagName = GetString(root, "tag_name");
         string htmlUrl = GetString(root, "html_url");
         string body = GetString(root, "body");
+        if (!IsStableRelease(root, out _))
+        {
+            return new UpdateCheckResult(false, false, tagName, htmlUrl, body, string.Empty, string.Empty, string.Empty, 0,
+                $"Релиз {tagName} является pre-release и не устанавливается автоматически.", IsPreviousVersion: previousChannel);
+        }
 
         bool hasNewerVersion = TryParseVersion(tagName, out var remoteVersion) && TryParseVersion(CurrentVersion, out var currentVersion) && remoteVersion > currentVersion;
         bool hasOlderVersion = TryParseVersion(tagName, out remoteVersion) && TryParseVersion(CurrentVersion, out currentVersion) && remoteVersion < currentVersion;
@@ -320,6 +332,18 @@ public static class UpdateCheckerService
         asset.TryGetProperty("size", out var sizeElement) && sizeElement.TryGetInt64(out var size) ? size : 0;
 
     private static bool IsSha256(string value) => Regex.IsMatch(value ?? string.Empty, "^[a-fA-F0-9]{64}$");
+
+    private static bool IsStableRelease(JsonElement release, out string tag)
+    {
+        tag = string.Empty;
+        if (release.ValueKind != JsonValueKind.Object) return false;
+        if (release.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) return false;
+        if (release.TryGetProperty("prerelease", out var prerelease) && prerelease.ValueKind == JsonValueKind.True) return false;
+        tag = GetString(release, "tag_name");
+        if (string.IsNullOrWhiteSpace(tag)) return false;
+        if (tag.Contains("-", StringComparison.Ordinal)) return false;
+        return true;
+    }
 
     private static UpdateCheckResult EmptyResult(string status) =>
         new(false, false, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, 0, status);
