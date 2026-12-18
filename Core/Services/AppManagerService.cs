@@ -516,8 +516,7 @@ public static class AppManagerService
                     return;
                 }
 
-                var tail = string.Join(" ", output.TakeLast(4)).Trim();
-                var message = $"WinGet завершился с кодом {proc.ExitCode}." + (string.IsNullOrWhiteSpace(tail) ? string.Empty : " " + tail);
+                var message = BuildWingetFailureMessage(proc.ExitCode, output);
                 logCallback?.Invoke($"[Winget] {message}", LogLevel.Error);
                 throw new InvalidOperationException(message);
             }
@@ -527,6 +526,22 @@ public static class AppManagerService
                 throw;
             }
         });
+    }
+
+    private static string BuildWingetFailureMessage(int exitCode, IReadOnlyList<string> output)
+    {
+        var combined = string.Join("\n", output);
+        var hexCode = unchecked((uint)exitCode).ToString("X8");
+        if (combined.Contains("0x80070422", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("The service cannot be started", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Не удалось установить пакет: служба, необходимая для установки, отключена (0x80070422). " +
+                   "Обычно это происходит, если включены твики HeroTweaker «Остановить Центр Обновлений Windows», «Остановить службу WaaSMedicSvc» или «Полностью отключить службу Delivery Optimization». " +
+                   $"Временно отключите эти твики и повторите установку. (WinGet: {exitCode} / 0x{hexCode})";
+        }
+
+        var tail = string.Join(" ", output.TakeLast(4)).Trim();
+        return $"WinGet завершился с кодом {exitCode} (0x{hexCode})." + (string.IsNullOrWhiteSpace(tail) ? string.Empty : " " + tail);
     }
 
     public static async Task<List<InstalledProgramModel>> GetInstalledProgramsAsync()

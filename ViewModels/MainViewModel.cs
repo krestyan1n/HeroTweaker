@@ -1745,12 +1745,24 @@ public class MainViewModel : ObservableObject
         {
             if (p is CatalogAppModel app && !app.IsInstalling && !IsGlobalBusy)
             {
+                var interferingTweaks = GetActiveWingetAffectingTweaks();
+                if (interferingTweaks.Count > 0 &&
+                    !ConfirmTemporarilyDisableWinGetTweaks(interferingTweaks, app.Name))
+                {
+                    AddLog($"Установка {app.Name} отменена: включены твики, отключающие службы, необходимые для WinGet.", LogLevel.Warning);
+                    NotifyUser($"Установка {app.Name} отменена: включённые твики мешают WinGet.", "warning");
+                    return;
+                }
+
+                var temporarilyDisabled = new List<TweakViewModel>();
                 try
                 {
                     app.IsInstalling = true;
                     IsGlobalBusy = true;
                     IsProgressIndeterminate = true;
                     StatusMessage = $"Установка {app.Name} через WinGet…";
+                    if (interferingTweaks.Count > 0)
+                        temporarilyDisabled = await DisableTweaksForWindowsUpdateAsync(interferingTweaks);
                     await AppManagerService.InstallAppViaWingetAsync(app.WingetId, AddLog);
                     await RefreshInstalledProgramsAsync();
                     NotifyUser($"Установка {app.Name} завершена.", "success");
@@ -1762,6 +1774,8 @@ public class MainViewModel : ObservableObject
                 }
                 finally
                 {
+                    if (temporarilyDisabled.Count > 0)
+                        await RestoreTweaksAfterWindowsUpdateAsync(temporarilyDisabled);
                     app.IsInstalling = false;
                     IsGlobalBusy = false;
                     StatusMessage = string.Empty;
@@ -3721,6 +3735,30 @@ public class MainViewModel : ObservableObject
 
     private List<TweakViewModel> GetActiveWindowsUpdateAffectingTweaks() =>
         _allTweaks.Where(t => WindowsUpdateAffectingTweakIds.Contains(t.Id, StringComparer.OrdinalIgnoreCase) && t.CheckAppliedNow()).ToList();
+
+    private static readonly string[] WinGetAffectingTweakIds =
+    {
+        "service_wuauserv",
+        "service_waasmedic",
+        "disable_delivery_optimization_service",
+    };
+
+    private List<TweakViewModel> GetActiveWingetAffectingTweaks() =>
+        _allTweaks.Where(t => WinGetAffectingTweakIds.Contains(t.Id, StringComparer.OrdinalIgnoreCase) && t.CheckAppliedNow()).ToList();
+
+    private bool ConfirmTemporarilyDisableWinGetTweaks(IReadOnlyList<TweakViewModel> tweaks, string appName)
+    {
+        var tweakNames = string.Join("\n", tweaks.Select(t => $"• {t.Name}"));
+        var answer = MessageBox.Show(
+            $"Для установки «{appName}» через WinGet нужны службы Windows Update и Delivery Optimization, но сейчас включены твики, которые их отключают:\n\n{tweakNames}\n\n" +
+            "Временно вернуть эти службы на время установки? После завершения они будут автоматически отключены обратно.\n\n" +
+            "Если выбрать «Нет», установка будет отменена.",
+            "Твики мешают WinGet",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+        return answer == MessageBoxResult.Yes;
+    }
 
     private bool ConfirmTemporarilyDisableWindowsUpdateTweaks(IReadOnlyList<TweakViewModel> tweaks, string operationDescription)
     {

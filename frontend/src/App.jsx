@@ -317,7 +317,7 @@ function App() {
   }, [])
 
   const openSection = id => { setActive(id); setQuery(''); send('navigate', { category: id }) }
-  const allGroups = filteredGroups.map(g => g.label === 'Оборудование' ? { ...g, items: g.items.filter(i => i.id === 'Диск' || i.id === 'Сеть & Пинг' || (i.id === 'AMD GPU' && data.gpuVendor === 'AMD') || (i.id === 'NVIDIA GPU' && data.gpuVendor === 'NVIDIA')) } : g).filter(g => g.items.length)
+  const allGroups = filteredGroups.map(g => g.label === 'Оборудование' ? { ...g, items: g.items.filter(i => i.id === 'Диск' || i.id === 'Реестр' || i.id === 'Сеть & Пинг' || (i.id === 'AMD GPU' && data.gpuVendor === 'AMD') || (i.id === 'NVIDIA GPU' && data.gpuVendor === 'NVIDIA')) } : g).filter(g => g.items.length)
 
   return <div className="app-shell" ref={ambientRef}>
     <div className="ambient-wash" aria-hidden="true" />
