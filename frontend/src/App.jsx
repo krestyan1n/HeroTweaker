@@ -1345,10 +1345,19 @@ function SettingsModule({ data }) {
   </div>
 }
 
+function pluralizeRu(count, one, few, many) {
+  const mod10 = count % 10
+  const mod100 = count % 100
+  if (mod10 === 1 && mod100 !== 11) return one
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few
+  return many
+}
+
 function RegistryModule({ data }) {
   const registry = data.registry || { findings: [], notes: [] }
   const findings = registry.findings || []
   const activeFindings = findings.filter(item => !item.isResolved && !item.isDeleted)
+  const safeSelectableCount = activeFindings.filter(item => item.autoFixAllowed && String(item.risk || '').toLowerCase() === 'safe').length
   const groups = {}
   activeFindings.forEach(item => { const key = item.group || 'Прочие находки'; (groups[key] ||= []).push(item) })
   const riskClass = value => { const normalized = String(value || '').toLowerCase(); return normalized === 'safe' ? 'safe' : normalized === 'experimental' ? 'experimental' : 'advanced' }
@@ -1357,7 +1366,7 @@ function RegistryModule({ data }) {
       <div><div className="panel-kicker">Диагностика реестра и журналов системы</div><h2>Реестр</h2><p className="soft-note">{registry.summary || 'Нажмите «Сканировать», чтобы проверить журналы Windows, отчёты WER и реестр.'}</p></div>
       <div className="module-actions">
         <button className="action-secondary" disabled={registry.isScanning || registry.isCleaning} onClick={() => send('registryScan')}><RefreshCw size={16}/>{registry.isScanning ? 'Сканирую…' : 'Сканировать'}</button>
-        <button className="action-secondary" disabled={registry.isScanning || registry.isCleaning || !activeFindings.length} onClick={() => send('registrySelectSafe')}><ShieldCheck size={16}/>Выбрать безопасные</button>
+        <button className="action-secondary" disabled={registry.isScanning || registry.isCleaning || safeSelectableCount === 0} onClick={() => send('registrySelectSafe')}><ShieldCheck size={16}/>Выбрать безопасные</button>
         <button className="action-primary" disabled={registry.isScanning || registry.isCleaning || !registry.selectedCount} onClick={() => send('registryClean')}><Trash2 size={16}/>Очистить выбранное · {registry.selectedCount || 0}</button>
         {registry.lastBackupDirectory && <button className="action-secondary" disabled={registry.isScanning || registry.isCleaning} onClick={() => send('registryRestoreBackup')}><RotateCcw size={16}/>Восстановить копию</button>}
       </div>
@@ -1372,7 +1381,7 @@ function RegistryModule({ data }) {
     {registry.notes?.length ? <section className="panel registry-notes">{registry.notes.map((note, index) => <p className="soft-note" key={index}>{note}</p>)}</section> : null}
     {activeFindings.length === 0 ? <section className="panel empty-workspace"><ShieldCheck size={18}/><div><b>Проблем реестра и связанных ошибок не найдено</b><p className="soft-note">Запустите сканирование ещё раз после перезагрузки или появления новых ошибок. Реестр не требует регулярной «чистки».</p></div></section> :
       Object.entries(groups).map(([group, items]) => <section className="panel registry-group" key={group}>
-        <div className="section-head"><div><div className="panel-kicker">{group}</div><h2>{items.length} {items.length === 1 ? 'находка' : 'находок'}</h2></div></div>
+        <div className="section-head"><div><div className="panel-kicker">{group}</div><h2>{items.length} {pluralizeRu(items.length, 'находка', 'находки', 'находок')}</h2></div></div>
         <div className="registry-findings">{items.map(item => <article className={`registry-finding ${item.isSelected ? 'registry-finding-selected' : ''}`} key={item.id}>
           <div className="registry-finding-head">
             <label className="registry-check" title={item.autoFixAllowed ? 'Выбрать для очистки с резервной копией' : 'Только диагностика'}>{item.autoFixAllowed && !item.isResolved ? <input type="checkbox" checked={!!item.isSelected} onChange={event => send('registryTarget', { id: item.id, selected: event.target.checked })}/> : <span className="registry-info-dot"/>}</label>

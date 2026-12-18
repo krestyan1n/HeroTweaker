@@ -39,8 +39,10 @@ public sealed class RegistryDiagnosticsService
         var report = new RegistryDiagnosticReport { ScannedAtLocal = DateTime.Now, Days = days };
 
         progress?.Report("Читаю журнал System…");
-        var events = await ReadSystemEventsAsync(days, cancellationToken);
+        var (events, eventLogError) = await ReadSystemEventsAsync(days, cancellationToken);
         report.EventsAnalyzed = events.Count;
+        if (!string.IsNullOrWhiteSpace(eventLogError))
+            report.Notes.Add($"Не удалось прочитать журнал System: {eventLogError}");
 
         progress?.Report("Анализирую отчёты WER о BSOD…");
         var werReports = ReadWerReports();
@@ -269,13 +271,18 @@ public sealed class RegistryDiagnosticsService
         return (process.ExitCode, error);
     }
 
-    private static async Task<List<SystemLogEvent>> ReadSystemEventsAsync(int days, CancellationToken cancellationToken)
+    private static async Task<(List<SystemLogEvent> Events, string Error)> ReadSystemEventsAsync(int days, CancellationToken cancellationToken)
     {
+        string error = string.Empty;
         var result = new List<SystemLogEvent>();
         try
         {
             string wevtutil = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "wevtutil.exe");
-            if (!File.Exists(wevtutil)) return result;
+            if (!File.Exists(wevtutil))
+            {
+                error = "wevtutil.exe не найден.";
+                return (result, error);
+            }
             long milliseconds = (long)TimeSpan.FromDays(days).TotalMilliseconds;
             string query = $"*[System[TimeCreated[timediff(@SystemTime) <= {milliseconds}] and (EventID=1001 or EventID=41 or EventID=6008 or EventID=7000 or EventID=7001 or EventID=7026 or EventID=7031 or EventID=7034)]]";
             var psi = new ProcessStartInfo
@@ -293,11 +300,24 @@ public sealed class RegistryDiagnosticsService
             psi.ArgumentList.Add("/c:1500");
             psi.ArgumentList.Add("/q:" + query);
             using var process = Process.Start(psi);
-            if (process == null) return result;
-            string xml = await process.StandardOutput.ReadToEndAsync(cancellationToken);
+            if (process == null)
+            {
+                error = "Не удалось запустить wevtutil.exe.";
+                return (result, error);
+            }
+            var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
             await process.WaitForExitAsync(cancellationToken);
-            if (process.ExitCode != 0 || string.IsNullOrWhiteSpace(xml)) return result;
-            var doc = XDocument.Parse(xml);
+            string xml = await stdoutTask;
+            string stderr = await stderrTask;
+            if (process.ExitCode != 0)
+            {
+                error = $"wevtutil.exe завершился с кодом {process.ExitCode}." + (string.IsNullOrWhiteSpace(stderr) ? string.Empty : " " + stderr.Trim());
+                return (result, error);
+            }
+            if (string.IsNullOrWhiteSpace(xml)) return (result, error);
+            string cleaned = Regex.Replace(xml, @"^\s*<\?xml[^>]*\?>", string.Empty, RegexOptions.IgnoreCase);
+            var doc = XDocument.Parse("<Events>" + cleaned + "</Events>");
             foreach (var ev in doc.Descendants().Where(el => el.Name.LocalName == "Event"))
             {
                 var system = ev.Elements().FirstOrDefault(el => el.Name.LocalName == "System");
@@ -319,8 +339,11 @@ public sealed class RegistryDiagnosticsService
                 result.Add(new SystemLogEvent(time, id, provider, data));
             }
         }
-        catch { }
-        return result;
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        return (result, error);
     }
 
     private static List<WerCrashInfo> ReadWerReports()
@@ -482,6 +505,8 @@ public sealed class RegistryDiagnosticsService
                     if (string.IsNullOrWhiteSpace(raw)) continue;
                     string? resolved = ResolveImagePath(raw);
                     if (resolved == null || File.Exists(resolved)) continue;
+                    int startMode = key.GetValue("Start") is int startValue ? startValue : 3;
+                    bool autoFixAllowed = startMode >= 2;
                     var finding = new RegistryFinding
                     {
                         Group = "Службы и драйверы с отсутствующим файлом",
@@ -493,10 +518,12 @@ public sealed class RegistryDiagnosticsService
                         Hive = "HKLM",
                         KeyPath = @"SYSTEM\CurrentControlSet\Services\" + name,
                         ValueName = "ImagePath",
-                        SuggestedAction = "Проверьте драйвер/службу и переустановите её. Автоматическое удаление не выполняется.",
-                        ActionLabel = "Только проверка",
-                        AutoFixAllowed = false,
-                        Evidence = { new RegistryEvidence { Source = "Реестр", Timestamp = DateTime.Now, Summary = $"ImagePath: {raw}", Details = $"Ожидаемый файл: {resolved}" } }
+                        SuggestedAction = autoFixAllowed
+                            ? "Удалить запись службы из реестра с предварительной резервной копией."
+                            : "Служба с загрузочным запуском: проверьте драйвер/службу и переустановите её. Автоматическое удаление не выполняется.",
+                        ActionLabel = autoFixAllowed ? "Удалить службу" : "Только проверка",
+                        AutoFixAllowed = autoFixAllowed,
+                        Evidence = { new RegistryEvidence { Source = "Реестр", Timestamp = DateTime.Now, Summary = $"ImagePath: {raw}", Details = $"Ожидаемый файл: {resolved}; режим запуска (Start): {startMode}" } }
                     };
                     findings.Add(finding);
                     serviceMap[name] = finding;

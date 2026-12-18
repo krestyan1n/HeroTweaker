@@ -17,7 +17,7 @@
     <Product>HeroTweaker Installer</Product>
     <Company>HeroTweaker</Company>
     <Copyright>HeroTweaker</Copyright>
-    <InstallerVersion Condition="'$(InstallerVersion)' == ''">0.9.8.2</InstallerVersion>
+    <InstallerVersion Condition="'$(InstallerVersion)' == ''">0.9.8.3</InstallerVersion>
     <Version>$(InstallerVersion)</Version>
     <AssemblyVersion>$(InstallerVersion)</AssemblyVersion>
     <FileVersion>$(InstallerVersion)</FileVersion>
