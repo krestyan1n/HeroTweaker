@@ -55,9 +55,12 @@ public sealed class RegistryDiagnosticsService
         var serviceMap = new Dictionary<string, RegistryFinding>(StringComparer.OrdinalIgnoreCase);
         ScanServices(findings, serviceMap);
         ScanClassFilters(findings);
+        ScanComRegistrations(findings);
+        ScanStartupEntries(findings);
+        ScanDrivers32(findings);
 
         progress?.Report("Сопоставляю ошибки журнала с записями реестра…");
-        CorrelateEventsAndWer(events, werReports, findings, serviceMap);
+        CorrelateEventsAndWer(events, werReports, findings, serviceMap, report.Notes);
 
         foreach (var finding in findings)
         {
@@ -127,6 +130,9 @@ public sealed class RegistryDiagnosticsService
                 string change;
                 if (string.Equals(finding.IssueType, "BrokenFilterValue", StringComparison.OrdinalIgnoreCase))
                     change = RemoveBrokenFilter(finding);
+                else if (string.Equals(finding.IssueType, "OrphanedStartupEntry", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(finding.IssueType, "MissingDriver32", StringComparison.OrdinalIgnoreCase))
+                    change = DeleteRegistryValue(finding);
                 else
                     change = DeleteRegistryKey(finding);
 
@@ -233,6 +239,16 @@ public sealed class RegistryDiagnosticsService
         using var parent = baseKey.OpenSubKey(parentPath, writable: true) ?? throw new InvalidOperationException("Родительский ключ не найден.");
         parent.DeleteSubKeyTree(leafName, throwOnMissingSubKey: false);
         return $"удалён ключ {leafName}";
+    }
+
+    private static string DeleteRegistryValue(RegistryFinding finding)
+    {
+        var hive = string.Equals(finding.Hive, "HKCU", StringComparison.OrdinalIgnoreCase) ? RegistryHive.CurrentUser : RegistryHive.LocalMachine;
+        var view = finding.Is32BitView ? RegistryView.Registry32 : RegistryView.Registry64;
+        using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+        using var key = baseKey.OpenSubKey(finding.KeyPath, writable: true) ?? throw new InvalidOperationException("Ключ реестра не найден.");
+        key.DeleteValue(finding.ValueName, throwOnMissingValue: true);
+        return $"удалено значение {finding.ValueName}";
     }
 
     private static string RemoveBrokenFilter(RegistryFinding finding)
@@ -491,6 +507,7 @@ public sealed class RegistryDiagnosticsService
 
     private static void ScanServices(List<RegistryFinding> findings, Dictionary<string, RegistryFinding> serviceMap)
     {
+        bool defenderDisabled = IsWindowsDefenderDisabled();
         try
         {
             using var services = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");
@@ -501,39 +518,320 @@ public sealed class RegistryDiagnosticsService
                 {
                     using var key = services.OpenSubKey(name);
                     if (key == null) continue;
-                    string raw = key.GetValue("ImagePath")?.ToString() ?? string.Empty;
-                    if (string.IsNullOrWhiteSpace(raw)) continue;
-                    string? resolved = ResolveImagePath(raw);
-                    if (resolved == null || File.Exists(resolved)) continue;
                     int startMode = key.GetValue("Start") is int startValue ? startValue : 3;
-                    bool autoFixAllowed = startMode >= 2;
-                    var finding = new RegistryFinding
+                    string displayName = key.GetValue("DisplayName")?.ToString() ?? string.Empty;
+
+                    void RegisterServiceFinding(RegistryFinding finding)
                     {
-                        Group = "Службы и драйверы с отсутствующим файлом",
-                        Title = $"Служба/драйвер {name}: файл не найден",
-                        Description = $"В параметре ImagePath указан отсутствующий файл ({resolved}). Это может быть причиной ошибок загрузки драйвера или службы.",
-                        IssueType = "MissingServiceBinary",
-                        Risk = "Advanced",
-                        Confidence = "Средняя",
-                        Hive = "HKLM",
-                        KeyPath = @"SYSTEM\CurrentControlSet\Services\" + name,
-                        ValueName = "ImagePath",
-                        SuggestedAction = autoFixAllowed
-                            ? "Удалить запись службы из реестра с предварительной резервной копией."
-                            : "Служба с загрузочным запуском: проверьте драйвер/службу и переустановите её. Автоматическое удаление не выполняется.",
-                        ActionLabel = autoFixAllowed ? "Удалить службу" : "Только проверка",
-                        AutoFixAllowed = autoFixAllowed,
-                        Evidence = { new RegistryEvidence { Source = "Реестр", Timestamp = DateTime.Now, Summary = $"ImagePath: {raw}", Details = $"Ожидаемый файл: {resolved}; режим запуска (Start): {startMode}" } }
-                    };
-                    findings.Add(finding);
-                    serviceMap[name] = finding;
-                    string fileStem = Path.GetFileNameWithoutExtension(resolved);
-                    if (!string.IsNullOrWhiteSpace(fileStem)) serviceMap[fileStem] = finding;
+                        findings.Add(finding);
+                        serviceMap[name] = finding;
+                        if (!string.IsNullOrWhiteSpace(displayName) && !serviceMap.ContainsKey(displayName))
+                            serviceMap[displayName] = finding;
+                    }
+
+                    string raw = key.GetValue("ImagePath")?.ToString() ?? string.Empty;
+                    RegistryFinding? imageFinding = null;
+                    if (!string.IsNullOrWhiteSpace(raw))
+                    {
+                        string? resolved = ResolveImagePath(raw);
+                        if (resolved != null && !File.Exists(resolved) &&
+                            !(defenderDisabled && IsWindowsDefenderService(name, raw, resolved)))
+                        {
+                            bool autoFixAllowed = startMode >= 2;
+                            bool isTempDriver = IsTemporaryPath(resolved);
+                            var finding = new RegistryFinding
+                            {
+                                Group = isTempDriver ? "Остаточные службы временных драйверов" : "Службы и драйверы с отсутствующим файлом",
+                                Title = isTempDriver
+                                    ? $"Остаточная служба {name}: временный файл удалён"
+                                    : $"Служба/драйвер {name}: файл не найден",
+                                Description = isTempDriver
+                                    ? $"Служба указывает на удалённый временный файл ({resolved}). Обычно такая запись остаётся после аварийного завершения программы (например, HWiNFO) и её можно удалить."
+                                    : $"В параметре ImagePath указан отсутствующий файл ({resolved}). Это может быть причиной ошибок загрузки драйвера или службы.",
+                                IssueType = "MissingServiceBinary",
+                                Risk = isTempDriver ? "Safe" : "Advanced",
+                                Confidence = isTempDriver ? "Высокая" : "Средняя",
+                                Hive = "HKLM",
+                                KeyPath = @"SYSTEM\CurrentControlSet\Services\" + name,
+                                ValueName = "ImagePath",
+                                SuggestedAction = autoFixAllowed
+                                    ? "Удалить запись службы из реестра с предварительной резервной копией."
+                                    : "Служба с загрузочным запуском: проверьте драйвер/службу и переустановите её. Автоматическое удаление не выполняется.",
+                                ActionLabel = autoFixAllowed ? "Удалить службу" : "Только проверка",
+                                AutoFixAllowed = autoFixAllowed,
+                                Evidence = { new RegistryEvidence { Source = "Реестр", Timestamp = DateTime.Now, Summary = $"ImagePath: {raw}", Details = $"Ожидаемый файл: {resolved}; режим запуска (Start): {startMode}" } }
+                            };
+                            RegisterServiceFinding(finding);
+                            imageFinding = finding;
+                            string fileStem = Path.GetFileNameWithoutExtension(resolved);
+                            if (!string.IsNullOrWhiteSpace(fileStem) && !serviceMap.ContainsKey(fileStem)) serviceMap[fileStem] = finding;
+                        }
+                    }
+
+                    using var parameters = key.OpenSubKey("Parameters");
+                    string serviceDllRaw = parameters?.GetValue("ServiceDll")?.ToString() ?? string.Empty;
+                    if (imageFinding == null && !string.IsNullOrWhiteSpace(serviceDllRaw))
+                    {
+                        string? serviceDll = ResolveImagePath(serviceDllRaw);
+                        if (serviceDll != null && !File.Exists(serviceDll) &&
+                            !(defenderDisabled && IsWindowsDefenderService(name, serviceDllRaw, serviceDll)))
+                        {
+                            bool autoFixAllowed = startMode >= 2;
+                            var finding = new RegistryFinding
+                            {
+                                Group = "Службы и драйверы с отсутствующим файлом",
+                                Title = $"Служба {name}: ServiceDll не найден",
+                                Description = $"В параметре ServiceDll указан отсутствующий файл ({serviceDll}). Это может быть причиной ошибок загрузки службы.",
+                                IssueType = "MissingServiceDll",
+                                Risk = "Advanced",
+                                Confidence = "Высокая",
+                                Hive = "HKLM",
+                                KeyPath = @"SYSTEM\CurrentControlSet\Services\" + name,
+                                ValueName = @"Parameters\ServiceDll",
+                                SuggestedAction = autoFixAllowed
+                                    ? "Удалить запись службы из реестра с предварительной резервной копией."
+                                    : "Служба с загрузочным запуском: проверьте драйвер/службу и переустановите её. Автоматическое удаление не выполняется.",
+                                ActionLabel = autoFixAllowed ? "Удалить службу" : "Только проверка",
+                                AutoFixAllowed = autoFixAllowed,
+                                Evidence = { new RegistryEvidence { Source = "Реестр", Timestamp = DateTime.Now, Summary = $"ServiceDll: {serviceDllRaw}", Details = $"Ожидаемый файл: {serviceDll}; режим запуска (Start): {startMode}" } }
+                            };
+                            RegisterServiceFinding(finding);
+                        }
+                    }
+
+                    if (startMode != 4 && !(defenderDisabled && IsWindowsDefenderService(name, null, null)))
+                    {
+                        var dependencies = key.GetValue("DependOnService") switch
+                        {
+                            string[] array => array,
+                            string text when !string.IsNullOrWhiteSpace(text) => new[] { text },
+                            _ => Array.Empty<string>()
+                        };
+                        foreach (var dependency in dependencies.Where(dep => !string.IsNullOrWhiteSpace(dep)).Distinct(StringComparer.OrdinalIgnoreCase))
+                        {
+                            using var dependencyKey = services.OpenSubKey(dependency);
+                            if (dependencyKey != null) continue;
+                            var finding = new RegistryFinding
+                            {
+                                Group = "Службы с отсутствующими зависимостями",
+                                Title = $"Служба {name}: зависимость {dependency} не найдена",
+                                Description = $"Служба {name} зависит от службы {dependency}, но её нет в разделе Services. Служба может не запускаться или завершаться с ошибкой.",
+                                IssueType = "MissingServiceDependency",
+                                Risk = "Advanced",
+                                Confidence = "Средняя",
+                                Hive = "HKLM",
+                                KeyPath = @"SYSTEM\CurrentControlSet\Services\" + name,
+                                ValueName = "DependOnService",
+                                SuggestedAction = "Проверьте службу и переустановите компонент, которому она принадлежит. Автоматическое удаление не выполняется.",
+                                ActionLabel = "Только проверка",
+                                AutoFixAllowed = false,
+                                Evidence = { new RegistryEvidence { Source = "Реестр", Timestamp = DateTime.Now, Summary = $"DependOnService содержит отсутствующую службу {dependency}" } }
+                            };
+                            findings.Add(finding);
+                            if (!serviceMap.ContainsKey(name)) serviceMap[name] = finding;
+                        }
+                    }
                 }
                 catch { }
             }
         }
         catch { }
+    }
+
+    private static bool IsWindowsDefenderDisabled()
+    {
+        try
+        {
+            using var policy = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows Defender");
+            if (policy?.GetValue("DisableAntiSpyware") is int disable && disable == 1) return true;
+            using var winDefend = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\WinDefend");
+            return winDefend == null;
+        }
+        catch { return false; }
+    }
+
+    private static bool IsWindowsDefenderService(string serviceName, string? rawPath, string? resolvedPath)
+    {
+        if (serviceName.Equals("MDCoreSvc", StringComparison.OrdinalIgnoreCase) ||
+            serviceName.Equals("WinDefend", StringComparison.OrdinalIgnoreCase) ||
+            serviceName.Equals("WdNisSvc", StringComparison.OrdinalIgnoreCase) ||
+            serviceName.Equals("WdFilter", StringComparison.OrdinalIgnoreCase) ||
+            serviceName.Equals("WdBoot", StringComparison.OrdinalIgnoreCase) ||
+            serviceName.Equals("WdNisDrv", StringComparison.OrdinalIgnoreCase) ||
+            serviceName.Equals("Sense", StringComparison.OrdinalIgnoreCase))
+            return true;
+        string combined = (rawPath ?? string.Empty) + "|" + (resolvedPath ?? string.Empty);
+        return combined.Contains(@"\Windows Defender\", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains(@"\Microsoft\Windows Defender\", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("MpDefenderCoreService", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsTemporaryPath(string path)
+    {
+        try
+        {
+            string temp = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
+            string full = Path.GetFullPath(path);
+            return full.StartsWith(temp + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private static void ScanComRegistrations(List<RegistryFinding> findings)
+    {
+        var roots = new[]
+        {
+            (Hive: RegistryHive.LocalMachine, Label: "HKLM", Path: @"SOFTWARE\Classes\CLSID"),
+            (Hive: RegistryHive.LocalMachine, Label: "HKLM", Path: @"SOFTWARE\WOW6432Node\Classes\CLSID"),
+            (Hive: RegistryHive.CurrentUser, Label: "HKCU", Path: @"Software\Classes\CLSID")
+        };
+        foreach (var root in roots)
+        {
+            try
+            {
+                using var baseKey = RegistryKey.OpenBaseKey(root.Hive, RegistryView.Registry64);
+                using var clsidRoot = baseKey.OpenSubKey(root.Path);
+                if (clsidRoot == null) continue;
+                foreach (var clsid in clsidRoot.GetSubKeyNames())
+                {
+                    try
+                    {
+                        using var clsidKey = clsidRoot.OpenSubKey(clsid);
+                        if (clsidKey == null) continue;
+                        foreach (var serverKeyName in new[] { "InprocServer32", "LocalServer32" })
+                        {
+                            using var serverKey = clsidKey.OpenSubKey(serverKeyName);
+                            if (serverKey == null) continue;
+                            string raw = serverKey.GetValue(string.Empty)?.ToString() ?? string.Empty;
+                            if (string.IsNullOrWhiteSpace(raw)) continue;
+                            string candidate = serverKeyName == "LocalServer32" ? ExtractExecutablePath(raw) : raw;
+                            if (string.IsNullOrWhiteSpace(candidate)) continue;
+                            string? resolved = ResolveImagePath(candidate);
+                            if (resolved == null || File.Exists(resolved)) continue;
+                            findings.Add(new RegistryFinding
+                            {
+                                Group = "COM-регистрации с отсутствующими файлами",
+                                Title = $"CLSID {clsid}: не найден {serverKeyName}",
+                                Description = $"Зарегистрирован COM-сервер, но указанный файл отсутствует ({resolved}). Программа, использующая этот компонент, может падать или не запускаться.",
+                                IssueType = "MissingComServer",
+                                Risk = "Advanced",
+                                Confidence = "Высокая",
+                                Hive = root.Label,
+                                KeyPath = root.Path + "\\" + clsid + "\\" + serverKeyName,
+                                ValueName = "(Default)",
+                                SuggestedAction = "Удалить запись о COM-сервере с предварительной резервной копией или переустановить приложение.",
+                                ActionLabel = "Удалить запись",
+                                AutoFixAllowed = true,
+                                Evidence = { new RegistryEvidence { Source = "Реестр", Timestamp = DateTime.Now, Summary = raw, Details = $"Ожидаемый файл: {resolved}" } }
+                            });
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+    }
+
+    private static void ScanStartupEntries(List<RegistryFinding> findings)
+    {
+        var roots = new[]
+        {
+            (Hive: RegistryHive.LocalMachine, Label: "HKLM", Path: @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"),
+            (Hive: RegistryHive.LocalMachine, Label: "HKLM", Path: @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce"),
+            (Hive: RegistryHive.LocalMachine, Label: "HKLM", Path: @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"),
+            (Hive: RegistryHive.LocalMachine, Label: "HKLM", Path: @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce"),
+            (Hive: RegistryHive.CurrentUser, Label: "HKCU", Path: @"Software\Microsoft\Windows\CurrentVersion\Run"),
+            (Hive: RegistryHive.CurrentUser, Label: "HKCU", Path: @"Software\Microsoft\Windows\CurrentVersion\RunOnce"),
+            (Hive: RegistryHive.LocalMachine, Label: "HKLM", Path: @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run"),
+            (Hive: RegistryHive.CurrentUser, Label: "HKCU", Path: @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run")
+        };
+        foreach (var root in roots)
+        {
+            try
+            {
+                using var baseKey = RegistryKey.OpenBaseKey(root.Hive, RegistryView.Registry64);
+                using var key = baseKey.OpenSubKey(root.Path);
+                if (key == null) continue;
+                foreach (var valueName in key.GetValueNames())
+                {
+                    try
+                    {
+                        if (string.IsNullOrWhiteSpace(valueName)) continue;
+                        string command = key.GetValue(valueName)?.ToString() ?? string.Empty;
+                        if (string.IsNullOrWhiteSpace(command)) continue;
+                        string exePath = Environment.ExpandEnvironmentVariables(ExtractExecutablePath(command));
+                        if (string.IsNullOrWhiteSpace(exePath) || exePath.Contains('%')) continue;
+                        string? resolved = ResolveImagePath(exePath);
+                        if (resolved == null || File.Exists(resolved)) continue;
+                        findings.Add(new RegistryFinding
+                        {
+                            Group = "Автозагрузка с отсутствующим файлом",
+                            Title = $"Автозагрузка «{valueName}»: файл не найден",
+                            Description = $"Запись автозагрузки ссылается на отсутствующий файл ({resolved}). Программа не запускается при входе в Windows, а запись остаётся в реестре.",
+                            IssueType = "OrphanedStartupEntry",
+                            Risk = "Safe",
+                            Confidence = "Высокая",
+                            Hive = root.Label,
+                            KeyPath = root.Path,
+                            ValueName = valueName,
+                            SuggestedAction = "Удалить запись автозагрузки с предварительной резервной копией.",
+                            ActionLabel = "Удалить запись",
+                            AutoFixAllowed = true,
+                            Evidence = { new RegistryEvidence { Source = "Реестр", Timestamp = DateTime.Now, Summary = $"Команда: {command}", Details = $"Файл не найден: {resolved}" } }
+                        });
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+    }
+
+    private static void ScanDrivers32(List<RegistryFinding> findings)
+    {
+        var roots = new[]
+        {
+            (Hive: RegistryHive.LocalMachine, Label: "HKLM", Path: @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Drivers32"),
+            (Hive: RegistryHive.LocalMachine, Label: "HKLM", Path: @"SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Drivers32")
+        };
+        foreach (var root in roots)
+        {
+            try
+            {
+                using var baseKey = RegistryKey.OpenBaseKey(root.Hive, RegistryView.Registry64);
+                using var key = baseKey.OpenSubKey(root.Path);
+                if (key == null) continue;
+                foreach (var valueName in key.GetValueNames())
+                {
+                    try
+                    {
+                        string raw = key.GetValue(valueName)?.ToString() ?? string.Empty;
+                        if (string.IsNullOrWhiteSpace(raw)) continue;
+                        string? resolved = ResolveImagePath(raw);
+                        if (resolved == null || File.Exists(resolved)) continue;
+                        findings.Add(new RegistryFinding
+                        {
+                            Group = "Drivers32 с отсутствующими DLL",
+                            Title = $"Drivers32 «{valueName}»: файл {Path.GetFileName(resolved)} не найден",
+                            Description = $"Значение {valueName} ссылается на отсутствующую библиотеку ({resolved}). Кодек или мультимедиа-драйвер может работать с ошибками.",
+                            IssueType = "MissingDriver32",
+                            Risk = "Advanced",
+                            Confidence = "Средняя",
+                            Hive = root.Label,
+                            KeyPath = root.Path,
+                            ValueName = valueName,
+                            SuggestedAction = "Удалить устаревшую запись с резервной копией или переустановить драйвер.",
+                            ActionLabel = "Удалить запись",
+                            AutoFixAllowed = true,
+                            Evidence = { new RegistryEvidence { Source = "Реестр", Timestamp = DateTime.Now, Summary = $"Drivers32: {raw}", Details = $"Ожидаемый файл: {resolved}" } }
+                        });
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
     }
 
     private static void ScanClassFilters(List<RegistryFinding> findings)
@@ -588,10 +886,13 @@ public sealed class RegistryDiagnosticsService
         catch { }
     }
 
-    private static void CorrelateEventsAndWer(List<SystemLogEvent> events, List<WerCrashInfo> werReports, List<RegistryFinding> findings, Dictionary<string, RegistryFinding> serviceMap)
+    private static void CorrelateEventsAndWer(List<SystemLogEvent> events, List<WerCrashInfo> werReports, List<RegistryFinding> findings, Dictionary<string, RegistryFinding> serviceMap, List<string> notes)
     {
         var bugCheckEvidence = new Dictionary<int, List<RegistryEvidence>>();
-        var bugCheckTimes = new Dictionary<int, DateTime>();
+        var linkedServiceEvents = new Dictionary<(RegistryFinding Finding, int EventId), (int Count, DateTime Latest, string Service, string Details)>();
+        int unlinkedServiceErrors = 0;
+        bool defenderDisabled = IsWindowsDefenderDisabled();
+
         foreach (var ev in events)
         {
             if (ev.EventId == 1001)
@@ -603,7 +904,6 @@ public sealed class RegistryDiagnosticsService
                 if (code.HasValue && code.Value != 0)
                 {
                     if (!bugCheckEvidence.ContainsKey(code.Value)) bugCheckEvidence[code.Value] = new();
-                    bugCheckTimes[code.Value] = ev.Time;
                     bugCheckEvidence[code.Value].Add(new RegistryEvidence
                     {
                         Source = "Журнал System",
@@ -616,42 +916,86 @@ public sealed class RegistryDiagnosticsService
                 continue;
             }
 
-            if (ev.EventId is 7000 or 7001 or 7026 or 7031 or 7034)
+            if (ev.EventId == 41)
             {
-                string service = ExtractServiceName(ev.Data);
-                if (string.IsNullOrWhiteSpace(service)) continue;
-                var evidence = new RegistryEvidence
+                if (!ev.Provider.Contains("Kernel-Power", StringComparison.OrdinalIgnoreCase)) continue;
+                string rawCode = ev.Data.FirstOrDefault(pair => pair.Key.Equals("BugcheckCode", StringComparison.OrdinalIgnoreCase)).Value ?? string.Empty;
+                int? code = ParseCode(rawCode);
+                if (code.HasValue && code.Value != 0)
                 {
-                    Source = "Журнал System",
-                    Timestamp = ev.Time,
-                    EventId = ev.EventId.ToString(),
-                    Summary = $"Ошибка службы/драйвера {service} (Event ID {ev.EventId})",
-                    Details = string.Join("; ", ev.Data.Take(5).Select(pair => $"{pair.Key}={pair.Value}"))
-                };
-                if (serviceMap.TryGetValue(service, out var linked))
-                {
-                    linked.Evidence.Add(evidence);
-                    linked.Confidence = "Высокая";
-                    if (!linked.Description.Contains("подтверждено журналом", StringComparison.OrdinalIgnoreCase))
-                        linked.Description += " Найдена запись в журнале System, связанная с этой службой.";
-                }
-                else if (!findings.Any(item => item.IssueType == "SystemLogServiceError" && item.Title.Contains(service, StringComparison.OrdinalIgnoreCase)))
-                {
-                    findings.Add(new RegistryFinding
+                    if (!bugCheckEvidence.ContainsKey(code.Value)) bugCheckEvidence[code.Value] = new();
+                    bugCheckEvidence[code.Value].Add(new RegistryEvidence
                     {
-                        Group = "Ошибки загрузки служб из журнала System",
-                        Title = $"Служба/драйвер {service} не загрузилась (Event ID {ev.EventId})",
-                        Description = "В журнале System есть ошибка загрузки службы или драйвера. Связь с конкретным ключом реестра не подтверждена; проверьте драйвер и оборудование.",
-                        IssueType = "SystemLogServiceError",
-                        Risk = "Advanced",
-                        Confidence = "Средняя",
-                        SuggestedAction = "Проверьте драйвер устройства; автоочистка реестра не выполняется.",
-                        ActionLabel = "Только проверка",
-                        AutoFixAllowed = false,
-                        Evidence = { evidence }
+                        Source = "Журнал System",
+                        Timestamp = ev.Time,
+                        EventId = "41",
+                        Summary = $"Зафиксирован BugCheck 0x{code.Value:X} (Kernel-Power)",
+                        Details = $"BugcheckCode={rawCode}"
                     });
                 }
+                continue;
             }
+
+            if (ev.EventId is 7000 or 7001 or 7026 or 7031 or 7034)
+            {
+                if (!ev.Provider.Contains("Service Control Manager", StringComparison.OrdinalIgnoreCase)) continue;
+
+                if (ev.EventId == 7026)
+                {
+                    if (!ev.Data.TryGetValue("param1", out var driverList) || string.IsNullOrWhiteSpace(driverList)) continue;
+                    var drivers = driverList.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Select(item => item.Trim())
+                        .Where(item => !string.IsNullOrWhiteSpace(item))
+                        .Distinct(StringComparer.OrdinalIgnoreCase);
+                    foreach (var driver in drivers)
+                    {
+                        if (defenderDisabled && IsWindowsDefenderService(driver, null, null)) continue;
+                        if (!serviceMap.TryGetValue(driver, out var linkedDriver)) continue;
+                        AddLinkedServiceEvidence(linkedDriver, 7026, ev.Time, $"Драйвер {driver} не загрузился при старте системы (Event ID 7026)", $"Список драйверов: {string.Join(", ", drivers)}");
+                    }
+                    continue;
+                }
+
+                string service = ExtractServiceName(ev.Data);
+                if (string.IsNullOrWhiteSpace(service) || service.Length < 2 || service.All(char.IsDigit)) continue;
+                if (IsPerUserServiceInstance(service)) continue;
+                if (defenderDisabled && IsWindowsDefenderService(service, null, null)) continue;
+
+                if (serviceMap.TryGetValue(service, out var linked))
+                {
+                    var key = (linked, ev.EventId);
+                    if (!linkedServiceEvents.TryGetValue(key, out var aggregate))
+                        aggregate = (0, ev.Time, service, string.Empty);
+                    aggregate.Count++;
+                    if (ev.Time >= aggregate.Latest)
+                    {
+                        aggregate.Latest = ev.Time;
+                        aggregate.Details = string.Join("; ", ev.Data.Take(5).Select(pair => $"{pair.Key}={pair.Value}"));
+                    }
+                    linkedServiceEvents[key] = aggregate;
+                }
+                else
+                {
+                    unlinkedServiceErrors++;
+                }
+            }
+        }
+
+        foreach (var pair in linkedServiceEvents)
+        {
+            var (linked, eventId) = pair.Key;
+            var aggregate = pair.Value;
+            linked.Evidence.Add(new RegistryEvidence
+            {
+                Source = "Журнал System",
+                Timestamp = aggregate.Latest,
+                EventId = eventId.ToString(),
+                Summary = $"Ошибка службы/драйвера {aggregate.Service} (Event ID {eventId}) · событий: {aggregate.Count}",
+                Details = aggregate.Details
+            });
+            linked.Confidence = "Высокая";
+            if (!linked.Description.Contains("подтверждено журналом", StringComparison.OrdinalIgnoreCase))
+                linked.Description += " Найдена запись в журнале System, связанная с этой службой.";
         }
 
         foreach (var wer in werReports)
@@ -680,7 +1024,7 @@ public sealed class RegistryDiagnosticsService
                     ? "Код BugCheck указывает на ошибку реестра или его конфигурации. Автоматическая очистка не выполняется: проверьте исправность диска и памяти, резервные копии и журнал."
                     : "В журнале или отчёте WER зафиксирован синий экран. Его причина может быть не связана с реестром — проверьте драйверы, охлаждение, питание и диск.",
                 IssueType = isRegistryCode ? "RegistryRelatedBugCheck" : "RecentBlueScreen",
-                Risk = isRegistryCode ? "Advanced" : "Advanced",
+                Risk = "Advanced",
                 Confidence = isRegistryCode ? "Высокая" : "Информация",
                 SuggestedAction = "Автоочистка не выполняется. Используйте отчёт как доказательство при диагностике.",
                 ActionLabel = "Только информация",
@@ -688,14 +1032,49 @@ public sealed class RegistryDiagnosticsService
                 Evidence = pair.Value.Take(8).ToList()
             });
         }
+
+        if (unlinkedServiceErrors > 0)
+            notes.Add($"В журнале System найдено событий об ошибках служб без подтверждённой ошибки реестра: {unlinkedServiceErrors}. Они не выведены отдельными находками, чтобы не создавать шум.");
     }
+
+    private static void AddLinkedServiceEvidence(RegistryFinding linked, int eventId, DateTime time, string summary, string details)
+    {
+        if (linked.Evidence.Any(item => item.EventId == eventId.ToString() && string.Equals(item.Summary, summary, StringComparison.OrdinalIgnoreCase))) return;
+        linked.Evidence.Add(new RegistryEvidence
+        {
+            Source = "Журнал System",
+            Timestamp = time,
+            EventId = eventId.ToString(),
+            Summary = summary,
+            Details = details
+        });
+        linked.Confidence = "Высокая";
+        if (!linked.Description.Contains("подтверждено журналом", StringComparison.OrdinalIgnoreCase))
+            linked.Description += " Найдена запись в журнале System, связанная с этой службой.";
+    }
+
+    private static bool IsPerUserServiceInstance(string serviceName) =>
+        Regex.IsMatch(serviceName, @"_[0-9a-fA-F]{5,8}$", RegexOptions.CultureInvariant);
 
     private static int? ExtractBugCheckCode(Dictionary<string, string> data)
     {
-        string? raw = data.FirstOrDefault(pair => pair.Key.Contains("bugcheckcode", StringComparison.OrdinalIgnoreCase)).Value;
-        if (string.IsNullOrWhiteSpace(raw))
-            raw = data.FirstOrDefault(pair => pair.Key.Contains("bugcheck", StringComparison.OrdinalIgnoreCase)).Value;
-        return ParseCode(raw);
+        foreach (var pair in data)
+        {
+            if (pair.Key.Contains("bugcheck", StringComparison.OrdinalIgnoreCase))
+            {
+                var code = ParseCode(pair.Value);
+                if (code.HasValue) return code;
+            }
+        }
+        foreach (var key in new[] { "param1", "param2" })
+        {
+            if (data.TryGetValue(key, out var value))
+            {
+                var code = ParseCode(value);
+                if (code.HasValue) return code;
+            }
+        }
+        return null;
     }
 
     private static string ExtractServiceName(Dictionary<string, string> data)
@@ -704,9 +1083,8 @@ public sealed class RegistryDiagnosticsService
         {
             if (data.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value))
             {
-                string cleaned = value.Trim().Trim('"');
-                int space = cleaned.IndexOf(' ');
-                if (space > 0) cleaned = cleaned[..space];
+                string cleaned = value.Trim().Trim('"').TrimEnd('\0').Trim();
+                if (cleaned.Contains('\n') || cleaned.Contains('\r')) return string.Empty;
                 return cleaned;
             }
         }
@@ -717,12 +1095,10 @@ public sealed class RegistryDiagnosticsService
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
         string text = raw.Trim();
-        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-            return int.TryParse(text[2..], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var hex) ? hex : null;
-        if (int.TryParse(text, out var dec)) return dec;
-        var match = Regex.Match(text, @"0x([0-9a-fA-F]+)");
-        if (match.Success && int.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+        var hexMatch = Regex.Match(text, @"0x([0-9a-fA-F]{1,8})");
+        if (hexMatch.Success && int.TryParse(hexMatch.Groups[1].Value, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
             return parsed;
+        if (int.TryParse(text, out var dec)) return dec;
         return null;
     }
 
@@ -756,6 +1132,8 @@ public sealed class RegistryDiagnosticsService
         {
             string candidate32 = Path.Combine(windowsDir, "System32", text);
             if (File.Exists(candidate32)) return candidate32;
+            string candidateWow = Path.Combine(windowsDir, "SysWOW64", text);
+            if (File.Exists(candidateWow)) return candidateWow;
             string driverCandidate = Path.Combine(windowsDir, "System32", "drivers", text);
             if (File.Exists(driverCandidate)) return driverCandidate;
             return candidate32;

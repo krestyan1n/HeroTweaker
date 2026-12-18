@@ -829,7 +829,7 @@ input[type="range"] { accent-color: var(--accent); }
   --pink: #c084fc;
 }
 
-.app-shell { position: relative; isolation: isolate; min-width: 820px; background: #0a0f12; }
+.app-shell { position: relative; isolation: isolate; min-width: 820px; background: var(--bg, #0a0f12); }
 
 .ambient-wash {
   position: absolute;
@@ -838,10 +838,11 @@ input[type="range"] { accent-color: var(--accent); }
   overflow: hidden;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 58% 48% at var(--px, 72%) var(--py, 24%), rgba(56, 189, 248, .22), transparent 62%),
-    radial-gradient(ellipse 48% 46% at 12% 92%, rgba(52, 211, 153, .14), transparent 64%),
-    radial-gradient(ellipse 44% 44% at 88% 84%, rgba(167, 139, 250, .16), transparent 66%),
-    linear-gradient(135deg, #0a0f16 0%, #0a0d14 54%, #0d111c 100%);
+    var(--wall-pattern, none),
+    radial-gradient(ellipse var(--wall-primary-size, 58% 48%) at var(--px, 72%) var(--py, 24%), rgba(var(--wall-primary-rgb, 56, 189, 248), var(--wall-primary-alpha, .22)), transparent 62%),
+    radial-gradient(ellipse var(--wall-secondary-size, 48% 46%) at var(--wall-secondary-pos, 12% 92%), rgba(var(--wall-secondary-rgb, 52, 211, 153), var(--wall-secondary-alpha, .14)), transparent 64%),
+    radial-gradient(ellipse var(--wall-tertiary-size, 44% 44%) at var(--wall-tertiary-pos, 88% 84%), rgba(var(--wall-tertiary-rgb, 167, 139, 250), var(--wall-tertiary-alpha, .16)), transparent 66%),
+    var(--wall-backdrop, linear-gradient(135deg, #0a0f16 0%, #0a0d14 54%, #0d111c 100%));
 }
 .ambient-wash::before, .ambient-wash::after {
   content: "";
@@ -853,21 +854,21 @@ input[type="range"] { accent-color: var(--accent); }
   mix-blend-mode: screen;
 }
 .ambient-wash::before {
-  width: 44vw;
+  width: var(--wall-blob-a-size, 44vw);
   aspect-ratio: 1;
-  left: -12vw;
-  top: -16vw;
-  opacity: .42;
-  background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, .55), rgba(37, 99, 235, .16) 46%, transparent 70%);
+  left: var(--wall-blob-a-x, -12vw);
+  top: var(--wall-blob-a-y, -16vw);
+  opacity: var(--wall-blob-a-opacity, .42);
+  background: radial-gradient(circle at 50% 50%, rgba(var(--wall-primary-rgb, 56, 189, 248), .55), rgba(var(--wall-secondary-rgb, 52, 211, 153), .16) 46%, transparent 70%);
   animation: ambient-drift-a 18s ease-in-out infinite alternate;
 }
 .ambient-wash::after {
-  width: 40vw;
+  width: var(--wall-blob-b-size, 40vw);
   aspect-ratio: 1;
-  right: -10vw;
-  bottom: -18vw;
-  opacity: .34;
-  background: radial-gradient(circle at 50% 50%, rgba(167, 139, 250, .5), rgba(236, 72, 153, .12) 48%, transparent 70%);
+  right: var(--wall-blob-b-x, -10vw);
+  bottom: var(--wall-blob-b-y, -18vw);
+  opacity: var(--wall-blob-b-opacity, .34);
+  background: radial-gradient(circle at 50% 50%, rgba(var(--wall-tertiary-rgb, 167, 139, 250), .5), rgba(var(--wall-secondary-rgb, 52, 211, 153), .14) 48%, transparent 70%);
   animation: ambient-drift-b 22s ease-in-out infinite alternate;
 }
 @keyframes ambient-drift-a {

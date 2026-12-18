@@ -38,6 +38,119 @@ const navGroups = [
   ]},
 ]
 
+const themeWallpapers = {
+  SlateCyan: {
+    secondary: '#34D399',
+    tertiary: '#A78BFA',
+    primaryAlpha: '.22',
+    secondaryAlpha: '.14',
+    tertiaryAlpha: '.16',
+    primarySize: '58% 48%',
+    secondarySize: '48% 46%',
+    tertiarySize: '44% 44%',
+    secondaryPos: '12% 92%',
+    tertiaryPos: '88% 84%',
+    pattern: 'repeating-linear-gradient(118deg, rgba(255,255,255,.022) 0 1px, transparent 1px 92px)',
+    blobA: { size: '44vw', x: '-12vw', y: '-16vw', opacity: '.42' },
+    blobB: { size: '40vw', x: '-10vw', y: '-18vw', opacity: '.34' },
+  },
+  EmeraldSage: {
+    secondary: '#10B981',
+    tertiary: '#A7F3D0',
+    primaryAlpha: '.20',
+    secondaryAlpha: '.16',
+    tertiaryAlpha: '.12',
+    primarySize: '62% 56%',
+    secondarySize: '50% 54%',
+    tertiarySize: '42% 40%',
+    secondaryPos: '86% 16%',
+    tertiaryPos: '20% 88%',
+    pattern: 'repeating-radial-gradient(circle at 14% 82%, rgba(52,211,153,.05) 0 1px, transparent 1px 96px)',
+    blobA: { size: '46vw', x: '-14vw', y: '-12vw', opacity: '.36' },
+    blobB: { size: '42vw', x: '-8vw', y: '-14vw', opacity: '.30' },
+  },
+  AmethystViolet: {
+    secondary: '#7C3AED',
+    tertiary: '#F472B6',
+    primaryAlpha: '.24',
+    secondaryAlpha: '.18',
+    tertiaryAlpha: '.14',
+    primarySize: '60% 52%',
+    secondarySize: '46% 54%',
+    tertiarySize: '50% 46%',
+    secondaryPos: '18% 14%',
+    tertiaryPos: '82% 82%',
+    pattern: 'repeating-linear-gradient(135deg, rgba(167,139,250,.035) 0 1px, transparent 1px 84px), repeating-linear-gradient(45deg, rgba(244,114,182,.025) 0 1px, transparent 1px 132px)',
+    blobA: { size: '48vw', x: '-14vw', y: '-14vw', opacity: '.40' },
+    blobB: { size: '44vw', x: '-12vw', y: '-16vw', opacity: '.36' },
+  },
+  SunsetAmber: {
+    secondary: '#F97316',
+    tertiary: '#FB7185',
+    primaryAlpha: '.20',
+    secondaryAlpha: '.16',
+    tertiaryAlpha: '.14',
+    primarySize: '70% 42%',
+    secondarySize: '56% 38%',
+    tertiarySize: '46% 44%',
+    secondaryPos: '14% 88%',
+    tertiaryPos: '86% 74%',
+    pattern: 'linear-gradient(180deg, rgba(251,191,36,.07), transparent 34%, rgba(251,113,133,.05) 70%, transparent), repeating-linear-gradient(0deg, rgba(251,191,36,.03) 0 1px, transparent 1px 120px)',
+    blobA: { size: '46vw', x: '-10vw', y: '-18vw', opacity: '.34' },
+    blobB: { size: '42vw', x: '-12vw', y: '-12vw', opacity: '.38' },
+  },
+  NordicFrost: {
+    secondary: '#38BDF8',
+    tertiary: '#E0F2FE',
+    primaryAlpha: '.22',
+    secondaryAlpha: '.14',
+    tertiaryAlpha: '.12',
+    primarySize: '58% 54%',
+    secondarySize: '44% 52%',
+    tertiarySize: '52% 38%',
+    secondaryPos: '86% 18%',
+    tertiaryPos: '22% 80%',
+    pattern: 'repeating-linear-gradient(90deg, rgba(224,242,254,.035) 0 2px, transparent 2px 98px), linear-gradient(180deg, rgba(56,189,248,.06), transparent 48%)',
+    blobA: { size: '48vw', x: '-10vw', y: '-20vw', opacity: '.38' },
+    blobB: { size: '44vw', x: '-10vw', y: '-14vw', opacity: '.32' },
+  },
+  CrimsonRose: {
+    secondary: '#E11D48',
+    tertiary: '#C084FC',
+    primaryAlpha: '.22',
+    secondaryAlpha: '.16',
+    tertiaryAlpha: '.15',
+    primarySize: '56% 50%',
+    secondarySize: '48% 52%',
+    tertiarySize: '46% 44%',
+    secondaryPos: '16% 86%',
+    tertiaryPos: '86% 20%',
+    pattern: 'repeating-linear-gradient(122deg, rgba(251,113,133,.04) 0 1px, transparent 1px 76px), repeating-linear-gradient(58deg, rgba(192,132,252,.026) 0 1px, transparent 1px 128px)',
+    blobA: { size: '44vw', x: '-14vw', y: '-16vw', opacity: '.40' },
+    blobB: { size: '42vw', x: '-12vw', y: '-16vw', opacity: '.34' },
+  },
+  Titanium: {
+    secondary: '#64748B',
+    tertiary: '#CBD5E1',
+    primaryAlpha: '.14',
+    secondaryAlpha: '.10',
+    tertiaryAlpha: '.08',
+    primarySize: '60% 52%',
+    secondarySize: '48% 48%',
+    tertiarySize: '44% 44%',
+    secondaryPos: '14% 88%',
+    tertiaryPos: '86% 82%',
+    pattern: 'repeating-linear-gradient(0deg, rgba(255,255,255,.032) 0 1px, transparent 1px 72px), repeating-linear-gradient(90deg, rgba(255,255,255,.032) 0 1px, transparent 1px 72px)',
+    blobA: { size: '42vw', x: '-12vw', y: '-16vw', opacity: '.24' },
+    blobB: { size: '38vw', x: '-10vw', y: '-16vw', opacity: '.22' },
+  },
+}
+
+function hexToRgbCsv(hex, fallback = '56, 189, 248') {
+  const match = String(hex || '').match(/#?([\da-f]{2})([\da-f]{2})([\da-f]{2})/i)
+  return match ? `${parseInt(match[1], 16)}, ${parseInt(match[2], 16)}, ${parseInt(match[3], 16)}` : fallback
+}
+
 const fallback = {
   version: '', selectedCategory: 'Информация', health: null, healthText: 'Собираю данные системы',
   cpu: null, ram: null, ramDetails: '—', cpuName: 'Определяется…', osName: 'Windows', osBuild: '',
@@ -285,8 +398,12 @@ function App() {
     const selected = themes?.find(theme => theme.id === selectedThemeId)
     if (!selected) return
     const hex = selected.color || '#38BDF8'
-    const rgb = hex.match(/[\da-f]{2}/gi)?.slice(0, 3).map(value => parseInt(value, 16)).join(',') || '56,189,248'
+    const rgb = hexToRgbCsv(hex)
+    const wallpaper = themeWallpapers[selected.id] || themeWallpapers.SlateCyan
+    const secondaryRgb = hexToRgbCsv(wallpaper.secondary || selected.glowColor, rgb)
+    const tertiaryRgb = hexToRgbCsv(wallpaper.tertiary || hex, rgb)
     const root = document.documentElement
+    root.dataset.theme = selected.id
     root.style.setProperty('--accent', hex)
     root.style.setProperty('--accent-rgb', rgb)
     root.style.setProperty('--accent-dim', `rgba(${rgb}, .13)`)
@@ -296,6 +413,27 @@ function App() {
     root.style.setProperty('--surface-solid', selected.cardBgColor || '#111827')
     root.style.setProperty('--surface-hover', selected.cardHoverColor || '#1E293B')
     root.style.setProperty('--border', `${selected.borderColor || '#1E293B'}99`)
+    root.style.setProperty('--wall-primary-rgb', rgb)
+    root.style.setProperty('--wall-secondary-rgb', secondaryRgb)
+    root.style.setProperty('--wall-tertiary-rgb', tertiaryRgb)
+    root.style.setProperty('--wall-primary-alpha', wallpaper.primaryAlpha)
+    root.style.setProperty('--wall-secondary-alpha', wallpaper.secondaryAlpha)
+    root.style.setProperty('--wall-tertiary-alpha', wallpaper.tertiaryAlpha)
+    root.style.setProperty('--wall-primary-size', wallpaper.primarySize)
+    root.style.setProperty('--wall-secondary-size', wallpaper.secondarySize)
+    root.style.setProperty('--wall-tertiary-size', wallpaper.tertiarySize)
+    root.style.setProperty('--wall-secondary-pos', wallpaper.secondaryPos)
+    root.style.setProperty('--wall-tertiary-pos', wallpaper.tertiaryPos)
+    root.style.setProperty('--wall-pattern', wallpaper.pattern || 'none')
+    root.style.setProperty('--wall-backdrop', `linear-gradient(135deg, ${selected.sidebarBgColor || '#070A10'} 0%, ${selected.windowBgColor || '#0B0F19'} 54%, ${selected.cardBgColor || '#111827'} 100%)`)
+    root.style.setProperty('--wall-blob-a-size', wallpaper.blobA.size)
+    root.style.setProperty('--wall-blob-a-x', wallpaper.blobA.x)
+    root.style.setProperty('--wall-blob-a-y', wallpaper.blobA.y)
+    root.style.setProperty('--wall-blob-a-opacity', wallpaper.blobA.opacity)
+    root.style.setProperty('--wall-blob-b-size', wallpaper.blobB.size)
+    root.style.setProperty('--wall-blob-b-x', wallpaper.blobB.x)
+    root.style.setProperty('--wall-blob-b-y', wallpaper.blobB.y)
+    root.style.setProperty('--wall-blob-b-opacity', wallpaper.blobB.opacity)
   }, [data.theme?.selectedThemeId, data.settings?.selectedThemeId])
   useEffect(() => {
     if (!data.toast?.id) return
