@@ -3,7 +3,7 @@
 <p align="center"><strong>Локальная инженерная утилита для тонкой настройки, диагностики и обслуживания Windows 10/11.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/krestyan1n/HeroTweaker/releases/tag/v0.9.8.4"><img src="https://img.shields.io/badge/version-0.9.8.4-38BDF8?style=for-the-badge" alt="Версия 0.9.8.4"></a>
+  <a href="https://github.com/krestyan1n/HeroTweaker/releases/tag/v0.9.8.5"><img src="https://img.shields.io/badge/version-0.9.8.5-38BDF8?style=for-the-badge" alt="Версия 0.9.8.5"></a>
   <a href="#системные-требования"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0EA5E9?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11 x64"></a>
   <a href="#сборка-из-исходников"><img src="https://img.shields.io/badge/.NET-10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10"></a>
   <a href="#интерфейс"><img src="https://img.shields.io/badge/UI-React%2019%20%2B%20Vite-06B6D4?style=for-the-badge&logo=react&logoColor=white" alt="React 19 + Vite"></a>
@@ -11,7 +11,7 @@
 
 > HeroTweaker не выполняет действия в фоне: операции запускаются пользователем, а изменения реестра и служб фиксируются в истории для последующего отката. Приложение работает с правами администратора и использует собственные диалоги подтверждения.
 
-**Версия 0.9.8.4** — исправления после 0.9.8.3: переработан сканер реестра (исправлены обрезанные имена служб из журнала System, убраны шумные находки, добавлены проверки служб, COM-регистраций, автозагрузки и Drivers32, фильтрация служб отключённого Defender и BSOD из событий 1001/41), а обои приложения теперь меняются под выбранную тему. Включает исправления 0.9.8.3: выбор и очистка служб с отсутствующим файлом с резервной копией, исправленное чтение журнала System через `wevtutil`. Включает исправления 0.9.8.2: установка приложений из каталога WinGet временно возвращает службы Windows Update/Delivery Optimization, если их отключают твики, и объясняет ошибку `0x80070422`; вкладка «Реестр» видна в группе «Оборудование». Включает возможности 0.9.8.1: переработанная вкладка «Приложения» с каталогом WinGet из 63 приложений в 10 категориях, отдельной категорией Microsoft и локальными иконками, безопасная очистка остатков и исправленные удаление MSI, WinGet и восстановление UWP/Store. Сохранены возможности 0.9.8: раздел «Реестр», GPU-переключатели MPO/PCIe ASPM и телеметрии NVIDIA/AMD, разбор скачков времени кадра, подсказки «Когда не включать», история релизов GitHub и миграция профилей `game_mode_off` → `game_mode_on`. Встроенное обновление предлагает только стабильные релизы; pre-release версии пропускаются. Всего 144 обратимых твика, 16 экспериментальных в отдельном списке.
+**Версия 0.9.8.5** — исправления после 0.9.8.4: добавлена кнопка «Выбрать все» в разделе «Реестр», исправлена вёрстка блока «Changelog релиза» и обрезанные пути COM-находок, выбранная тема сохраняется между сеансами. Включает исправления 0.9.8.4: переработан сканер реестра (исправлены обрезанные имена служб из журнала System, убраны шумные находки, добавлены проверки служб, COM-регистраций, автозагрузки и Drivers32, фильтрация служб отключённого Defender и BSOD из событий 1001/41), а обои приложения теперь меняются под выбранную тему. Включает исправления 0.9.8.3: выбор и очистка служб с отсутствующим файлом с резервной копией, исправленное чтение журнала System через `wevtutil`. Включает исправления 0.9.8.2: установка приложений из каталога WinGet временно возвращает службы Windows Update/Delivery Optimization, если их отключают твики, и объясняет ошибку `0x80070422`; вкладка «Реестр» видна в группе «Оборудование». Включает возможности 0.9.8.1: переработанная вкладка «Приложения» с каталогом WinGet из 63 приложений в 10 категориях, отдельной категорией Microsoft и локальными иконками, безопасная очистка остатков и исправленные удаление MSI, WinGet и восстановление UWP/Store. Сохранены возможности 0.9.8: раздел «Реестр», GPU-переключатели MPO/PCIe ASPM и телеметрии NVIDIA/AMD, разбор скачков времени кадра, подсказки «Когда не включать», история релизов GitHub и миграция профилей `game_mode_off` → `game_mode_on`. Встроенное обновление предлагает только стабильные релизы; pre-release версии пропускаются. Всего 144 обратимых твика, 16 экспериментальных в отдельном списке.
 
 ---
 
@@ -193,8 +193,8 @@
 ## Установка и запуск
 
 1. Скачайте один из файлов в разделе **Releases**:
-   - `HeroTweaker-0.9.8.4-win-x64-setup.exe` — установщик с выбором папки, ярлыками и штатным деинсталлятором;
-   - `HeroTweaker-0.9.8.4-win-x64-portable.zip` — портативный архив (данные хранятся в AppData);
+   - `HeroTweaker-0.9.8.5-win-x64-setup.exe` — установщик с выбором папки, ярлыками и штатным деинсталлятором;
+   - `HeroTweaker-0.9.8.5-win-x64-portable.zip` — портативный архив (данные хранятся в AppData);
    - `HeroTweaker-win-x64-update.zip` — ZIP для встроенного автообновления (прикладывается к стабильному релизу);
    - `HeroTweaker-win-x64.zip` — legacy-имя пакета для обновления из 0.9.6.3/0.9.6.4 (содержимое совпадает с `HeroTweaker-win-x64-update.zip`).
 2. Запустите `HeroTweaker.exe`. Релизная сборка self-contained: отдельная установка .NET Runtime не требуется.
@@ -260,7 +260,7 @@ dotnet build HeroTweaker.csproj --no-restore
 ### Полная релизная публикация
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Publish-Release.ps1 -Version 0.9.8.4
+powershell -ExecutionPolicy Bypass -File .\scripts\Publish-Release.ps1 -Version 0.9.8.5
 ```
 
 Скрипт собирает React/Tailwind-интерфейс, публикует self-contained приложение для `win-x64` и создаёт:
@@ -273,15 +273,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Publish-Release.ps1 -Version 
 После публикации приложения:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\Build-Installer.ps1 -Configuration Release -Version 0.9.8.4 -SkipAppBuild
+powershell -ExecutionPolicy Bypass -File .\scripts\Build-Installer.ps1 -Configuration Release -Version 0.9.8.5 -SkipAppBuild
 ```
 
 Скрипт собирает деинсталлятор и установщик с встроенным payload, а также формирует:
 
-- `artifacts\installer\HeroTweaker-0.9.8.4-win-x64-setup.exe`
-- `artifacts\installer\HeroTweaker-0.9.8.4-win-x64-setup.exe.sha256`
-- `artifacts\release\HeroTweaker-0.9.8.4-win-x64-portable.zip`
-- `artifacts\release\HeroTweaker-0.9.8.4-win-x64-portable.zip.sha256`
+- `artifacts\installer\HeroTweaker-0.9.8.5-win-x64-setup.exe`
+- `artifacts\installer\HeroTweaker-0.9.8.5-win-x64-setup.exe.sha256`
+- `artifacts\release\HeroTweaker-0.9.8.5-win-x64-portable.zip`
+- `artifacts\release\HeroTweaker-0.9.8.5-win-x64-portable.zip.sha256`
 
 ---
 
@@ -320,7 +320,7 @@ HeroTweakerLLM/
 
 ## Статус и обратная связь
 
-- Текущая версия: **`0.9.8.4`**.
+- Текущая версия: **`0.9.8.5`**.
 - Мелкие внеобкатанные версии публикуются из ветки `master` как GitHub pre-release и не предлагаются встроенному обновлению.
 - Релизы и готовые сборки: [GitHub Releases](https://github.com/krestyan1n/HeroTweaker/releases).
 - Проект активно развивается: идеи, сообщения об ошибках и предложения по улучшению приветствуются в [Issues](https://github.com/krestyan1n/HeroTweaker/issues).

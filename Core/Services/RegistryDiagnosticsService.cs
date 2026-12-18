@@ -1112,12 +1112,16 @@ public sealed class RegistryDiagnosticsService
         }
         else
         {
-            int exeIndex = text.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
-            int sysIndex = text.IndexOf(".sys", StringComparison.OrdinalIgnoreCase);
-            int cut = exeIndex >= 0 ? exeIndex + 4 : sysIndex >= 0 ? sysIndex + 4 : -1;
-            if (cut > 0) text = text[..cut];
-            int space = text.IndexOf(' ');
-            if (space > 0 && cut <= 0) text = text[..space];
+            var pathMatch = Regex.Match(text, @"^(?<path>.+\.(?:exe|dll|sys|ocx|cpl|drv|scr|msc))(?=$|[\s,])", RegexOptions.IgnoreCase);
+            if (pathMatch.Success)
+            {
+                text = pathMatch.Groups["path"].Value;
+            }
+            else
+            {
+                int space = text.IndexOf(' ');
+                if (space > 0) text = text[..space];
+            }
         }
         text = Environment.ExpandEnvironmentVariables(text).Trim();
         if (text.Contains('%') || string.IsNullOrWhiteSpace(text)) return null;

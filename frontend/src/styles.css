@@ -1210,7 +1210,7 @@ input[type="range"] { accent-color: var(--accent); }
 .update-driver-status { color: var(--text-2); }
 .update-changelog { margin-top: 16px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 10px; background: rgba(255, 255, 255, .022); }
 .update-changelog > .panel-kicker { margin-bottom: 10px; color: var(--text-3); }
-.update-changelog-body { max-width: 82ch; max-height: 360px; overflow-y: auto; padding-right: 8px; font-size: 13px; line-height: 1.62; color: var(--text-2); overflow-wrap: anywhere; }
+.update-changelog-body { width: 100%; max-width: none; max-height: 360px; overflow-y: auto; padding-right: 8px; font-size: 13px; line-height: 1.62; color: var(--text-2); overflow-wrap: anywhere; }
 .changelog-doc > :first-child { margin-top: 0; }
 .changelog-doc > :last-child { margin-bottom: 0; }
 .changelog-heading { color: var(--text); font-weight: 600; letter-spacing: -.01em; }

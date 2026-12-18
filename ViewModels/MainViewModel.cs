@@ -793,7 +793,7 @@ public class MainViewModel : ObservableObject
     // === НАСТРОЙКИ & ТЕМЫ ===
     public ObservableCollection<ThemeModel> AvailableThemes { get; } = new(ThemeService.GetThemes());
 
-    private string _selectedThemeId = "SlateCyan";
+    private string _selectedThemeId = ThemeService.GetSavedThemeId();
     public string SelectedThemeId
     {
         get => _selectedThemeId;
@@ -1076,6 +1076,7 @@ public class MainViewModel : ObservableObject
     public MainViewModel()
     {
         LoadBenchmarkResults();
+        ThemeService.ApplyTheme(_selectedThemeId);
         OpenUpdateUrlCommand = new RelayCommand(() => UpdateCheckerService.OpenReleaseUrl(ReleaseUrl));
         DismissUpdateCommand = new RelayCommand(() => HasUpdateAvailable = false);
         CheckForUpdatesCommand = new RelayCommand(async () => await ExecuteCheckForUpdatesAsync(showResult: true), () => !IsUpdateChecking && !IsUpdateInstalling);
@@ -2721,6 +2722,17 @@ public class MainViewModel : ObservableObject
         foreach (var finding in RegistryReport.Findings)
         {
             if (finding.AutoFixAllowed && !finding.IsResolved && string.Equals(finding.Risk, "Safe", StringComparison.OrdinalIgnoreCase))
+                finding.IsSelected = true;
+        }
+        OnPropertyChanged(nameof(RegistrySelectedCount));
+    }
+
+    public void SelectAllRegistryFindings()
+    {
+        if (RegistryReport == null) return;
+        foreach (var finding in RegistryReport.Findings)
+        {
+            if (finding.AutoFixAllowed && !finding.IsResolved)
                 finding.IsSelected = true;
         }
         OnPropertyChanged(nameof(RegistrySelectedCount));

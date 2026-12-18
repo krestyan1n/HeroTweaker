@@ -808,6 +808,10 @@ public partial class WebShellWindow : Window
                 _viewModel.SelectSafeRegistryFindings();
                 SendSnapshot();
                 break;
+            case "registrySelectAll":
+                _viewModel.SelectAllRegistryFindings();
+                SendSnapshot();
+                break;
             case "registryClean":
                 await _viewModel.CleanRegistrySelectedAsync();
                 SendSnapshot();

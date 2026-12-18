@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Activity, AppWindow, ArrowDownRight, ArrowRight, ArrowUpRight, AudioWaveform,
+  Activity, AppWindow, ArrowDownRight, ArrowRight, ArrowUpRight, AudioWaveform, Check,
   ChevronDown, ChevronRight, CircleHelp, Command, Copy, Cpu, Database, Disc3, Download, ExternalLink, Gauge, HardDrive,
   Info, Layers3, MemoryStick, MonitorCog, Network, PackageCheck, PackageOpen, PanelLeftClose,
   PanelLeftOpen, Plus, RefreshCw, Search, Settings2, ShieldCheck, Store, Trash2,
@@ -1463,7 +1463,7 @@ function ProfilesModule({ data }) {
 function SettingsModule({ data }) {
   const settings = data.settings || { themes: [], history: [] }
   return <div className="module-workspace service-workspace settings-workspace">
-    <section className="panel themes-panel"><div className="section-head"><div><div className="panel-kicker">Внешний вид</div><h2>Цветовой профиль</h2></div><span className="quiet-count">Сохраняется в текущем сеансе</span></div><div className="theme-options">{settings.themes?.map(theme => <button key={theme.id} className={`theme-option ${settings.selectedThemeId === theme.id ? 'theme-selected' : ''}`} onClick={() => send('themeSelect', { id: theme.id })}><i style={{ background: theme.color }}/><span><b>{theme.name}</b><small>{theme.description}</small></span>{settings.selectedThemeId === theme.id && <span className="theme-check">Активен</span>}</button>)}</div></section>
+    <section className="panel themes-panel"><div className="section-head"><div><div className="panel-kicker">Внешний вид</div><h2>Цветовой профиль</h2></div><span className="quiet-count">Сохраняется между сеансами</span></div><div className="theme-options">{settings.themes?.map(theme => <button key={theme.id} className={`theme-option ${settings.selectedThemeId === theme.id ? 'theme-selected' : ''}`} onClick={() => send('themeSelect', { id: theme.id })}><i style={{ background: theme.color }}/><span><b>{theme.name}</b><small>{theme.description}</small></span>{settings.selectedThemeId === theme.id && <span className="theme-check">Активен</span>}</button>)}</div></section>
     <section className="panel updates-panel"><div className="section-head"><div><div className="panel-kicker">Обновление программы</div><h2>Обновление HeroTweaker</h2></div><span className="version-chip">{data.version ? `v${data.version}` : '—'}</span></div><div className="update-status">{settings.updateStatus || 'Состояние обновлений пока не проверено.'}</div>{settings.isUpdateInstalling && <div className="progress-track"><i style={{ width: `${settings.updateProgress || 0}%` }}/></div>}<div className="module-actions"><button className="action-secondary" disabled={settings.isUpdateChecking || settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'checkUpdates' })}><RefreshCw size={16}/>{settings.updateActionText || 'Проверить обновления'}</button>{settings.hasUpdateAvailable && <><button className="action-primary" disabled={!settings.canInstallUpdate} onClick={() => send('moduleAction', { command: 'installUpdate' })}><Download size={16}/>Скачать и установить</button><button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'skipUpdateVersion' })}>Пропустить версию</button><button className="action-secondary" onClick={() => send('moduleAction', { command: 'openRelease' })}>Открыть релиз</button></>}{settings.hasSkippedVersion && <button className="action-secondary" disabled={settings.isUpdateInstalling} onClick={() => send('moduleAction', { command: 'clearSkippedVersion' })}><RotateCcw size={16}/>Снять пропуск {settings.skippedVersion}</button>}</div>{settings.releaseNotes && <div className="update-changelog"><div className="panel-kicker">Changelog релиза</div><div className="update-changelog-body"><ChangelogDocument text={settings.releaseNotes}/></div></div>}
     <div className="release-history">
       <div className="release-history-head"><div><div className="panel-kicker">История релизов · последние 10 версий</div><p className="soft-note">{settings.releaseHistoryStatus || 'История релизов загрузится автоматически.'}</p></div><button className="action-secondary" disabled={settings.isReleaseHistoryLoading} onClick={() => send('moduleAction', { command: 'refreshReleaseHistory' })}><RefreshCw size={16}/>{settings.isReleaseHistoryLoading ? 'Загружаю…' : 'Обновить историю'}</button></div>
@@ -1495,6 +1495,7 @@ function RegistryModule({ data }) {
   const registry = data.registry || { findings: [], notes: [] }
   const findings = registry.findings || []
   const activeFindings = findings.filter(item => !item.isResolved && !item.isDeleted)
+  const selectableCount = activeFindings.filter(item => item.autoFixAllowed).length
   const safeSelectableCount = activeFindings.filter(item => item.autoFixAllowed && String(item.risk || '').toLowerCase() === 'safe').length
   const groups = {}
   activeFindings.forEach(item => { const key = item.group || 'Прочие находки'; (groups[key] ||= []).push(item) })
@@ -1504,6 +1505,7 @@ function RegistryModule({ data }) {
       <div><div className="panel-kicker">Диагностика реестра и журналов системы</div><h2>Реестр</h2><p className="soft-note">{registry.summary || 'Нажмите «Сканировать», чтобы проверить журналы Windows, отчёты WER и реестр.'}</p></div>
       <div className="module-actions">
         <button className="action-secondary" disabled={registry.isScanning || registry.isCleaning} onClick={() => send('registryScan')}><RefreshCw size={16}/>{registry.isScanning ? 'Сканирую…' : 'Сканировать'}</button>
+        <button className="action-secondary" disabled={registry.isScanning || registry.isCleaning || selectableCount === 0} onClick={() => send('registrySelectAll')}><Check size={16}/>Выбрать все</button>
         <button className="action-secondary" disabled={registry.isScanning || registry.isCleaning || safeSelectableCount === 0} onClick={() => send('registrySelectSafe')}><ShieldCheck size={16}/>Выбрать безопасные</button>
         <button className="action-primary" disabled={registry.isScanning || registry.isCleaning || !registry.selectedCount} onClick={() => send('registryClean')}><Trash2 size={16}/>Очистить выбранное · {registry.selectedCount || 0}</button>
         {registry.lastBackupDirectory && <button className="action-secondary" disabled={registry.isScanning || registry.isCleaning} onClick={() => send('registryRestoreBackup')}><RotateCcw size={16}/>Восстановить копию</button>}

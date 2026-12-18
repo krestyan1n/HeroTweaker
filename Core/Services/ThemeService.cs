@@ -1,6 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using HeroTweaker.Core.Models;
@@ -108,6 +111,42 @@ public static class ThemeService
 
     public static ThemeModel CurrentTheme => _currentTheme;
 
+    private static string ThemeSettingsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HeroTweaker", "theme-settings.json");
+
+    public static string GetSavedThemeId()
+    {
+        try
+        {
+            if (!File.Exists(ThemeSettingsPath)) return Themes[0].Id;
+            using var doc = JsonDocument.Parse(File.ReadAllText(ThemeSettingsPath));
+            if (doc.RootElement.TryGetProperty("selectedThemeId", out var value))
+            {
+                string? id = value.GetString();
+                var match = Themes.FirstOrDefault(t => t.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+                if (match != null) return match.Id;
+            }
+        }
+        catch { }
+        return Themes[0].Id;
+    }
+
+    public static void SaveThemeId(string themeId)
+    {
+        try
+        {
+            var match = Themes.FirstOrDefault(t => t.Id.Equals(themeId, StringComparison.OrdinalIgnoreCase));
+            if (match == null) return;
+            string? directory = Path.GetDirectoryName(ThemeSettingsPath);
+            if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+            string json = JsonSerializer.Serialize(new { selectedThemeId = match.Id });
+            string tempPath = ThemeSettingsPath + ".tmp";
+            File.WriteAllText(tempPath, json, new UTF8Encoding(false));
+            File.Move(tempPath, ThemeSettingsPath, overwrite: true);
+        }
+        catch { }
+    }
+
     public static List<ThemeModel> GetThemes()
     {
         foreach (var t in Themes) t.AccentBrush = new SolidColorBrush(t.AccentColor);
@@ -118,6 +157,7 @@ public static class ThemeService
     {
         var theme = Themes.FirstOrDefault(t => t.Id.Equals(themeId, StringComparison.OrdinalIgnoreCase)) ?? Themes[0];
         _currentTheme = theme;
+        SaveThemeId(theme.Id);
 
         if (Application.Current != null)
         {
